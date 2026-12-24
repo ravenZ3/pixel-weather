@@ -2,7 +2,10 @@
 
 A pixel-art weather widget for the Linux desktop. The scene follows the real forecast: sunrise, noon, sunset, night, clouds, fog, rain, storms and snow.
 
-![The coast scene in nine kinds of weather](assets/coast.png)
+<p>
+  <img src="assets/coast-day.webp" width="49%" alt="A day on the coast, from a clear night through sunrise, rain and a thunderstorm to night again">
+  <img src="assets/castle-day.webp" width="49%" alt="The same day at the castle">
+</p>
 
 - Two scenes: a Pacific Northwest coast and a castle on a lake.
 - Drag along the hour bars to see the rest of the day.
@@ -79,11 +82,13 @@ Dragging the widget saves `x` and `y` here, and they win over `corner`. Delete b
 
 Reports from other desktops are welcome.
 
-## The castle
+## Screenshots
+
+![The coast scene in nine kinds of weather](assets/coast.png)
 
 ![The castle scene in nine kinds of weather](assets/castle.png)
 
-The weather in these pictures is made up. To make your own:
+The clips and pictures here are drawn by the widget itself, with made-up weather. To make your own:
 
 ```sh
 pixel-weather --preview out.png 18 0 castle   # file, hour, WMO weather code, scene
