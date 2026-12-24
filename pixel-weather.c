@@ -65,7 +65,7 @@ static int forecast; // counts new forecasts and settings, so cached drawings ar
 static double roll = 1; // 0..1 progress of the temperature change
 
 // ---------- small helpers ----------
-static double zoom(void) { return conf.size > 0 ? conf.size / 100.0 : 1; } // under 1 the picture is averaged down
+static double zoom(void) { return conf.size > 0 ? conf.size / 100.0 : 1; } // the art is averaged down to half of this
 static double mix(double a, double b, double t) { return a + (b - a) * t; }
 static double smooth(double t) { t = CLAMP(t, 0, 1); return t * t * (3 - 2 * t); }
 
@@ -777,6 +777,8 @@ static void draw_temperature(void) {
 }
 
 // ---------- one frame ----------
+static int bar[24]; // heights, in art pixels
+static gboolean wet[24];
 static void chart(double t) {
     double lo = 1e9, hi = -1e9;
     for (int i = 0; i < 24; i++) { lo = MIN(lo, hours[i].temp); hi = MAX(hi, hours[i].temp); }
@@ -784,9 +786,10 @@ static void chart(double t) {
         double tall = have_data ? 5 + 18 * (hours[i].temp - lo) / MAX(hi - lo, 4) : 5;
         int x0 = round((CHART_X + i * CHART_STEP) * 2), h = round(2 * tall * smooth((fabs(i - t) - .55) / 1.3));
         Mood m = mood(i);
+        bar[i] = h; wet[i] = m.rain || m.snow;
         for (int y = CHART_Y * 2 - h; y < CHART_Y * 2; y++) for (int x = x0; x < x0 + 10; x++) {
             if (h > 4 && y == CHART_Y * 2 - h && (x == x0 || x == x0 + 9)) continue;
-            if (!(m.rain || m.snow) || ((x / 2 + y / 2) & 1)) level[y][x] = i < t ? 2 : 1; // wet hours are dotted
+            if (!wet[i] || ((x / 2 + y / 2) & 1)) level[y][x] = i < t ? 2 : 1; // wet hours are dotted
         }
     }
     int now = CLAMP((int)round(t), 0, 23), cx = round((CHART_X + 2.5 + t * CHART_STEP) * 2), cy = (CHART_Y - 15) * 2 + 1;
@@ -797,7 +800,7 @@ static void chart(double t) {
         if (m.snow) { // six arms with barbs
             double a = atan2(y, x), arm = G_PI / 3, k = a - arm * round(a / arm), u = d * cos(k), v = fabs(d * sin(k));
             on = u < 9.5 && (v < .6 || (u > 4 && fabs(u - 5.2 - v) < .55 && v < 2.8) || (u > 7 && fabs(u - 7.4 - v) < .5 && v < 1.6));
-        } else if (m.storm) on = (y < 1.5 && y > -10 && x > -3.2 - y * .42 - 1.5 && x < 2.6 - y * .42) || (y >= -1.5 && y < 10 && x > 1.2 - y * .52 - 1.4 && x < 5.2 - y * .52 && (x < 5 && y > -1.5)); // bolt
+        } else if (m.storm) on = (y > -11 && y < 1.6 && x > -5 - y * .45 && x < 2.6 - y * .45) || (y > -1.6 && y < 11 && x > .5 - (y + 1.5) * .55 && x < 7 - (y + 1.5) * .9); // bolt
         else if (m.rain) on = y > -1 ? hypot(x, y - 1) < 7.4 : fabs(x) < 7.4 * pow((y + 11.5) / 10.5, 1.15) && y > -11.5; // drop
         else if (m.fog > 0) { double k = y + 6 - .9 * sin(x * .55), row = round(k / 4); on = row >= 0 && row <= 3 && fabs(k - row * 4) < .95 && fabs(x + (fmod(row, 2) ? 1.5 : -1)) < 8.5 - (row == 0 || row == 3 ? 2.5 : 0); }
         else if (m.cover >= 1) on = y <= 5 && (hypot(x + 5, y - 1) < 4.6 || hypot(x - 5, y - 1) < 4.6 || hypot(x, y + 2) < 6.2 || (y > 1 && fabs(x) < 5));
@@ -838,7 +841,7 @@ static void puff_clouds(double cover, double drift) {
 
 // the lid of cloud for STORM and GRAY, computed on a coarse grid and interpolated
 #define LID 6
-static float lid[SKY * 2 / LID + 2][FW / LID + 2];
+static float lid[FS / LID + 2][FW / LID + 2];
 static void build_lid(double drift) {
     for (guint y = 0; y < G_N_ELEMENTS(lid); y++) for (guint x = 0; x < G_N_ELEMENTS(lid[0]); x++)
         lid[y][x] = fbm(x * LID / 92.0 + drift * .05, y * LID / 26.0) * 1.15 - .3 + .45 * y * LID / (SKY * 2.0);
@@ -922,7 +925,7 @@ static guint32 sky_pixel(int s, int x, int y, double grain, guint32 row) {
         if (d < 14) p = c->ink[3];
         else if (d < 60) { double glow = floor(exp(-(d - 14) / 14) * 4 + grain) / 4; if (glow > 0) p = blend(p, c->ink[3], MIN(glow, 1) * .5); }
     }
-    if (cloud[y][x] > 0) p = blend(c->cloud[0], c->cloud[1], CLAMP((int)(cloud[y][x] * 4 + grain * .9), 0, 4) / 4.0);
+    if (y < SKY * 2 && cloud[y][x] > 0) p = blend(c->cloud[0], c->cloud[1], CLAMP((int)(cloud[y][x] * 4 + grain * .9), 0, 4) / 4.0);
     return p;
 }
 
@@ -1130,17 +1133,18 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
             int x = stars[i].x, y = stars[i].y;
             if (!bare[y][x]) continue;
             gboolean big = stars[i].beat == 99;
-            fleck(x, y, 0xfbeec4, big ? 1 : stars[i].size * (.6 + .4 * floor(3 * sin(clock * 1.2 + stars[i].beat)) / 3));
+            double a = big ? 1 : stars[i].size * (.6 + .4 * floor(3 * sin(clock * 1.2 + stars[i].beat)) / 3);
+            for (int k = 0; k < 4; k++) if (x + k % 2 < FW && bare[y + k / 2][x + k % 2]) fleck(x + k % 2, y + k / 2, 0xfbeec4, a);
             if (big) { fleck(x - 1, y, 0xfbeec4, .45); fleck(x + 1, y, 0xfbeec4, .45); fleck(x, y - 1, 0xfbeec4, .45); fleck(x, y + 1, 0xfbeec4, .45); }
         }
     }
-    if (m->night < .5 && m->rain <= 0 && m->snow <= 0 && m->fog < .5) for (int i = 0; i < (m->cover >= 1 ? 3 : 5); i++) { // birds
+    if (m->night < .5 && m->rain <= 0 && m->snow <= 0 && m->fog < .5) for (int i = 0; i < (m->cover >= 1 ? 3 : 4); i++) { // birds
         double beat = sin(clock * 5 + i * 2);
-        int fly = (fmod(clock * 1.5 + 95 + i * 13 + hash(i, 3) * 6, W + 40) - 20) * 2, by = (50 + hash(i, 4) * 12) * 2, span = 5 + i % 3;
+        int fly = (fmod(clock * 1.5 + 95 + i * 18 + hash(i, 3) * 6, W + 40) - 20) * 2, by = (50 + hash(i, 4) * 12) * 2, span = 9 + i % 3 * 2;
         for (int x = -span; x <= span; x++) {
             double u = abs(x) / (double)span;
-            int y = by - (int)round(beat * 4 * u - 2.5 * u * u + (beat > 0 ? 1.5 * sin(u * G_PI) : 0));
-            for (int j = 0; j < (u < .5 ? 2 : 1); j++) if (open_sky(fly + x, y + j)) fleck(fly + x, y + j, colors[now.s[0]].ink[0], 1);
+            int y = by - (int)round(beat * 7 * u - 4 * u * u + (beat > 0 ? 3 * sin(u * G_PI) : 0));
+            for (int j = 0; j < 3; j++) if (open_sky(fly + x, y + j)) fleck(fly + x, y + j, colors[now.s[0]].ink[0], 1);
         }
     }
 
@@ -1174,12 +1178,12 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
     if (m->rain > 0) {
         if (measured != drawn) for (int x = 0; x < FW; x++) { measured = drawn; int y = 0; while (y < FS - 1 && mat[y][x] == AIR) y++; skyline[x] = y; }
         double wind = .22 + m->rain * .12 + m->storm * .3, dimmer = now.dim[0] ? .6 : 1;
-        for (int i = 0, n = 40 + m->rain * 420; i < n; i++) { // three depths: far rain is short, faint and slow
+        for (int i = 0, n = 40 + m->rain * 330; i < n; i++) { // three depths: far rain is short, faint and slow
             int near = i % 8 == 0 ? 2 : i % 8 < 4 ? 1 : 0;
             double p = hash(i, 1) + clock * (.8 + near * .35 + hash(i, 2) * .3) * (.75 + m->rain * .4), q = fmod(p, 1);
             int len = (6 + near * 5 + i % 5) * (.55 + m->rain * .6), y = q * (FS + 30) - 30, x = hash(i, (int)p + 9) * (FW + FS * wind) - q * FS * wind;
-            double a = (near == 2 ? .62 : near ? .4 : .24) * dimmer;
-            for (int j = 0; j < len; j++) fleck(x - j * wind, y + j, 0xdfe9ec, a * (.45 + .55 * j / len));
+            double a = (near == 2 ? .75 : near ? .55 : .35) * dimmer;
+            for (int j = 0; j < len; j++) for (int k = 0; k < 2 + near / 2; k++) fleck(x - (int)(j * wind) + k, y + j, 0xdfe9ec, a * (.45 + .55 * j / len));
         }
         for (int i = 0, n = m->rain * 90; i < n; i++) { // splashes along roofs and walls
             double p = hash(i, 12) + clock * 2.6;
@@ -1196,12 +1200,12 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
             }
         }
     }
-    for (int i = 0, n = m->snow * 520; i < n; i++) {
-        int r = i % 11 == 0 ? 3 : i % 3 == 0 ? 2 : 1;
+    for (int i = 0, n = m->snow * 340; i < n; i++) {
+        int r = i % 11 == 0 ? 3 : i % 3 == 0 ? 2 : 1, wide = r + 1;
         double p = fmod(hash(i, 1) + clock * (.035 + r * .022 + hash(i, 2) * .02), 1);
         int x = hash(i, 9) * FW + sin(clock * .7 + i) * 5 * r - p * 40 * m->snow, y = p * FS;
         if (x < 0) x += FW;
-        for (int v = 0; v < r; v++) for (int u = 0; u < r; u++) if (r < 3 || u == 1 || v == 1) fleck(x + u, y + v, 0xffffff, r == 1 ? .6 : r == 2 ? .85 : 1);
+        for (int v = 0; v < wide; v++) for (int u = 0; u < wide; u++) fleck(x + u, y + v, 0xffffff, r == 1 ? .6 : r == 2 ? .85 : 1);
     }
     for (int y = 0; y < FS; y++) fresh[y] |= touched[y];
 }
@@ -1287,11 +1291,12 @@ static void compose(double t, double clock) {
     }
 }
 
-// The picture at the size it is shown: rows y0 to y1 of it, each pixel the average of the area it covers.
-static guint32 view[G_N_ELEMENTS(sheet)];
+// The picture is shown in big pixels: the art is averaged down to `coarse`, then drawn again in `view` with a few colors and
+// dots between them, the way old games did it.
+static guint32 coarse[G_N_ELEMENTS(sheet)], view[G_N_ELEMENTS(sheet)];
 static int view_w, view_h;
 static void shrink(int y0, int y1, double z) {
-    enum { TAPS = 4 }; // at 40% a pixel can touch 4 of the big ones
+    enum { TAPS = 7 }; // at 40% a big pixel can touch 6 of the art's
     static guint16 sum[(FW + 2 * EDGE + TAPS) * 4], start[FW + 2 * EDGE], part[FW + 2 * EDGE][TAPS];
     static double made_for;
     static int made_w;
@@ -1317,12 +1322,184 @@ static void shrink(int y0, int y1, double z) {
             const guint8 *restrict from = (const guint8 *)(sheet + j * sheet_w);
             for (int i = 0; i < sheet_w * 4; i++) sum[i] += from[i] * k;
         }
-        guint8 *restrict to = (guint8 *)(view + y * view_w);
+        guint8 *restrict to = (guint8 *)(coarse + y * view_w);
         for (int x = 0; x < view_w; x++) {
             const guint16 *from = sum + start[x] * 4, *k = part[x];
-            for (int b = 0; b < 4; b++) to[x * 4 + b] = (from[b] * k[0] + from[4 + b] * k[1] + from[8 + b] * k[2] + from[12 + b] * k[3] + 32768u) >> 16;
+            for (int b = 0; b < 4; b++) {
+                guint32 v = 32768;
+                for (int i = 0; i < TAPS; i++) v += from[i * 4 + b] * k[i];
+                to[x * 4 + b] = v >> 16;
+            }
         }
     }
+}
+
+
+#define INKS 32 // colors in the picture at any one time
+static guint32 inks[INKS];
+static int apart(guint32 a, guint32 b) {
+    int r = (int)(a >> 16 & 255) - (int)(b >> 16 & 255), g = (int)(a >> 8 & 255) - (int)(b >> 8 & 255), l = (int)(a & 255) - (int)(b & 255);
+    return r * r + g * g + l * l;
+}
+static int nearest(guint32 c) {
+    int best = 0, d = G_MAXINT;
+    for (int i = 0; i < INKS; i++) { int q = apart(c, inks[i]); if (q < d) { d = q; best = i; } }
+    return best;
+}
+static void choose_inks(void) { // flat areas keep their exact color; the rest is spread over what else is in the picture
+    enum { FLAT = 11, SLOTS = 8192 };
+    static struct { guint32 c; int n; } seen[SLOTS];
+    static guint32 some[G_N_ELEMENTS(sheet) / 3 + 1];
+    static int far[G_N_ELEMENTS(some)];
+    int count = 0, have = 0;
+    memset(seen, 0, sizeof seen);
+    for (int i = 0; i < view_w * view_h; i++) if (coarse[i] >> 24 == 255) {
+        guint32 c = coarse[i], at = c * 2654435761u >> 19;
+        if (!seen[at].n) seen[at].c = c;
+        if (seen[at].c == c) seen[at].n++;
+        if (i % 3 == 0) some[count++] = c;
+    }
+    if (!count) return;
+    for (int i = 0; i < 8; i++) { // the signs and digits first
+        guint32 c = colors[now.s[i / 4]].ink[i % 4] | 0xff000000;
+        gboolean new = TRUE;
+        for (int k = 0; k < have; k++) if (inks[k] == c) new = FALSE;
+        if (new) inks[have++] = c;
+    }
+    while (have < FLAT) {
+        int top = 0;
+        for (int i = 1; i < SLOTS; i++) if (seen[i].n > seen[top].n) top = i;
+        if (seen[top].n < 24) break;
+        gboolean new = TRUE;
+        for (int i = 0; i < have; i++) if (apart(inks[i], seen[top].c) < 150) new = FALSE;
+        if (new) inks[have++] = seen[top].c;
+        seen[top].n = 0;
+    }
+    int flat = have;
+    if (!have) inks[have++] = some[0];
+    for (int i = 0; i < count; i++) { far[i] = G_MAXINT; for (int k = 0; k < have; k++) far[i] = MIN(far[i], apart(some[i], inks[k])); }
+    while (have < INKS) { // start from the colors least like the ones there are, so that a small red roof gets one too
+        int top = 0;
+        for (int i = 1; i < count; i++) if (far[i] > far[top]) top = i;
+        guint32 c = inks[have++] = some[top];
+        for (int i = 0; i < count; i++) far[i] = MIN(far[i], apart(some[i], c));
+    }
+    for (int round = 0; round < 3; round++) {
+        int sum[INKS][4] = { 0 };
+        for (int i = 0; i < count; i++) {
+            int *to = sum[nearest(some[i])];
+            for (int b = 0; b < 3; b++) to[b] += some[i] >> b * 8 & 255;
+            to[3]++;
+        }
+        for (int k = flat; k < INKS; k++) if (sum[k][3]) {
+            inks[k] = 0xff000000;
+            for (int b = 0; b < 3; b++) inks[k] |= (guint32)(sum[k][b] / sum[k][3]) << b * 8;
+        }
+    }
+}
+static guint32 ink_at(guint32 c, int x, int y, gboolean fresh) { // the nearest ink, or dots of the next one if the color is between them
+    static struct { guint32 c, a, b; float f; } known[4096];
+    if (fresh) { memset(known, 0, sizeof known); return 0; }
+    guint32 at = c * 2654435761u >> 20;
+    if (known[at].c != c) {
+        int one = nearest(c), two = one, d = 90 * 90;
+        for (int i = 0; i < INKS; i++) { // only inks close to each other mix; others would look like noise
+            int q = apart(c, inks[i]);
+            if (i != one && q < d && apart(inks[one], inks[i]) < 90 * 90) { d = q; two = i; }
+        }
+        double along = 0, len = 0;
+        for (int b = 0; b < 24; b += 8) {
+            int from = inks[one] >> b & 255, step = (int)(inks[two] >> b & 255) - from;
+            along += ((int)(c >> b & 255) - from) * step; len += step * step;
+        }
+        known[at].c = c; known[at].a = inks[one]; known[at].b = inks[two];
+        known[at].f = len > 0 ? along / len : 0;
+    }
+    return known[at].f > .16 && known[at].f > bayer(x, y) ? known[at].b : known[at].a;
+}
+static guint32 edged(int x, int y) { // a little more contrast with the neighbours, but never beyond them, which would leave halos
+    guint32 c = coarse[y * view_w + x], out = 0xff000000;
+    if (!x || !y || x == view_w - 1 || y == view_h - 1) return c | 0xff000000;
+    for (int b = 0; b < 24; b += 8) {
+        int v = c >> b & 255, low = v, high = v, sum = 0;
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            guint32 n = coarse[(y + j) * view_w + x + i];
+            int q = n >> 24 == 255 ? (int)(n >> b & 255) : v;
+            low = MIN(low, q); high = MAX(high, q); sum += q * (2 - abs(i)) * (2 - abs(j));
+        }
+        out |= (guint32)CLAMP(v + (v * 16 - sum) * 11 / 256, low, high) << b;
+    }
+    return out;
+}
+// Digits, hour bars and small signs: a big pixel is all ink or none, so their edges are clean steps.
+static void sharpen_ink(int y, double z) {
+    int e = sheet_h > FH ? EDGE : 0, top = y / z, end = MIN(ceil((y + 1) / z), sheet_h);
+    if (top < e || end > sheet_h - e || (top > e + 140 && top < e + FS)) return;
+    gboolean chart_row = top >= e + FS;
+    int from_floor = round((e + CHART_Y * 2) * z) - 1 - y, wide = MAX(1, (int)round(10 * z));
+    for (int x = ceil((e + 8) * z); x < (sheet_w - e - 8) * z; x++) if (coarse[y * view_w + x] >> 24 == 255) {
+        int left = x / z, right = MIN(ceil((x + 1) / z), sheet_w), n[5] = { 0 }, sum[3] = { 0 }, best = 0; // counts per ink; the last is for the picture
+        guint32 c[4] = { 0 }, *to = &coarse[y * view_w + x];
+        for (int j = top; j < end; j++) for (int i = left; i < right; i++) {
+            int k = level[j - e][i - e];
+            guint32 at = sheet[j * sheet_w + i];
+            if (k < 4) { n[k]++; c[k] = at; }
+            else { n[4]++; for (int b = 0; b < 3; b++) sum[b] += at >> b * 8 & 255; }
+        }
+        int all = n[0] + n[1] + n[2] + n[3] + n[4], s = bayer(x + 1, y + 2) < now.f;
+        if (chart_row) { // bars are placed on the big pixels, or they would differ in width
+            const guint32 *ink = colors[now.s[s]].ink;
+            guint32 p = now.dim[s] ? dim(ink[0]) : ink[0];
+            int i = CLAMP((int)round((x / z - e - CHART_X * 2 - 5) / (CHART_STEP * 2)), 0, 23), x0 = round((e + (CHART_X + i * CHART_STEP) * 2) * z);
+            if (n[3] * 2 >= all) p = ink[3];
+            else if (from_floor >= 0 && from_floor < round(bar[i] * z) && x >= x0 && x < x0 + wide && !(wet[i] && (x + y) & 1)) p = ink[i < shown ? 2 : 1];
+            *to = p | 0xff000000;
+            continue;
+        }
+        if (n[4] == all) continue;
+        for (int k = 1; k < 4; k++) if (n[k] > n[best]) best = k;
+        *to = n[4] * 2 <= all ? c[best] | 0xff000000 : 0xff000000 | sum[2] / n[4] << 16 | sum[1] / n[4] << 8 | sum[0] / n[4];
+    }
+}
+static void pixelate(double z) { // sheet to view
+    static guint32 before[G_N_ELEMENTS(sheet)], was[G_N_ELEMENTS(sheet)];
+    static double old_z, old_t = -1;
+    static int old_w, old_forecast = -1;
+    static guint8 fresh[FH + 2 * EDGE + 2];
+    view_w = ceil(sheet_w * z - .001); view_h = ceil(sheet_h * z - .001);
+    gboolean all = old_z != z || old_w != sheet_w;
+    for (int y = 0; y < view_h; y++) {
+        int from = y / z, to = MIN(ceil((y + 1) / z), sheet_h);
+        fresh[y + 1] = all || memcmp(before + from * sheet_w, sheet + from * sheet_w, (to - from) * sheet_w * 4);
+        if (!fresh[y + 1]) continue;
+        shrink(y, y + 1, z);
+        sharpen_ink(y, z);
+        fresh[y + 1] = all || memcmp(was + y * view_w, coarse + y * view_w, view_w * 4);
+    }
+    memcpy(before, sheet, sheet_w * sheet_h * 4);
+    int rim = ceil((EDGE + CORNER) * z);
+    fresh[0] = fresh[view_h + 1] = 0;
+    if (all || old_t != shown || old_forecast != forecast) { all = TRUE; choose_inks(); ink_at(0, 0, 0, TRUE); }
+    for (int y = 0; y < view_h; y++) {
+        int reach = y < rim || y >= view_h - rim ? 4 : 1; // the rim looks further in
+        gboolean redo = all;
+        for (int j = MAX(0, y - reach); j <= MIN(view_h - 1, y + reach); j++) redo |= fresh[j + 1];
+        if (redo) for (int x = 0; x < view_w; x++) {
+            if (!all && x && x < view_w - 1 && y && y < view_h - 1 && coarse[y * view_w + x] >> 24 == 255) { // away from the rim a pixel depends on the eight around it
+                guint32 changed = 0;
+                for (int j = -1; j <= 1; j++) { const int at = (y + j) * view_w + x; changed |= (was[at - 1] ^ coarse[at - 1]) | (was[at] ^ coarse[at]) | (was[at + 1] ^ coarse[at + 1]); }
+                if (!changed) continue;
+            }
+            guint32 *to = &view[y * view_w + x], a = coarse[y * view_w + x] >> 24;
+            if (a > 0xb0) {
+                int i = x, j = y;
+                for (int k = 0; k < 3 && coarse[j * view_w + i] >> 24 < 255; k++) { i += i < view_w / 2 ? 1 : -1; j += j < rim ? 1 : j >= view_h - rim ? -1 : 0; } // the rim takes its color from inside
+                *to = ink_at(edged(i, j), x, y, FALSE);
+            } else *to = a > bayer(x, y) * 0x73 && a > 8 ? 0x73000000 : 0; // shadow
+        }
+    }
+    memcpy(was, coarse, view_w * view_h * 4);
+    old_z = z; old_w = sheet_w; old_t = shown; old_forecast = forecast;
 }
 
 static void paint_text(cairo_t *cr, double t) { // in layout units, from the card's corner
@@ -1407,7 +1584,7 @@ static void blank(GtkSnapshot *s) { cairo_destroy(gtk_snapshot_append_cairo(s, &
 static void card_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
     static GskRenderNode *strips[STRIPS], *words[2];
     static int from_row[STRIPS + 1], count;
-    static guint32 before[G_N_ELEMENTS(sheet)];
+    static guint32 before[G_N_ELEMENTS(view)];
     static double old_cell, old_t = -1, old_x, old_y;
     static int old_w, old_forecast = -1;
     if (w == desk_area) {
@@ -1419,27 +1596,24 @@ static void card_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
         if (layered) listen(w, aloft && held != w ? NOWHERE : CARD);
         if (!on_window) { blank(snapshot); return; }
     }
-    double z = zoom(), c = cell(), px = c / 2 / z; // px: one pixel of the view
+    double z = zoom() / 2, c = cell(), px = c / 2 / z; // px: one pixel of the view
     int n = whole(gdk_surface_get_scale(gtk_native_get_surface(gtk_widget_get_native(w))));
     compose(shown, g_get_monotonic_time() / 1e6);
-    view_w = ceil(sheet_w * z - .001); view_h = ceil(sheet_h * z - .001);
+    pixelate(z);
     gboolean all = c != old_cell || sheet_w != old_w || card_x != old_x || card_y != old_y;
     if (all) { // cut only where a row of the picture starts on a whole pixel
         for (int i = 0; i < count; i++) g_clear_pointer(&strips[i], gsk_render_node_unref);
         from_row[0] = 0; count = 1;
         for (int y = 6; n && y < view_h - 6; y++) {
             double at = (card_y + y * px) / n;
-            if (count < STRIPS && y - from_row[count - 1] >= 6 && fabs(at - round(at)) < .001) from_row[count++] = y;
+            if (count < STRIPS && y - from_row[count - 1] >= 3 && fabs(at - round(at)) < .001) from_row[count++] = y;
         }
         from_row[count] = view_h;
     }
-    gboolean news[STRIPS] = { 0 };
     for (int i = 0; i < count; i++) {
         int y0 = from_row[i], h = from_row[i + 1] - y0;
-        int from = y0 / z, to = MIN(ceil((y0 + h) / z), sheet_h); // the rows it is made of
-        if (!strips[i] || memcmp(before + from * sheet_w, sheet + from * sheet_w, (to - from) * sheet_w * 4)) {
-            news[i] = TRUE;
-            if (z < 1) shrink(y0, y0 + h, z); else memcpy(view + y0 * view_w, sheet + y0 * sheet_w, h * sheet_w * 4);
+        if (!strips[i] || memcmp(before + y0 * view_w, view + y0 * view_w, h * view_w * 4)) {
+            memcpy(before + y0 * view_w, view + y0 * view_w, h * view_w * 4);
             graphene_rect_t r = snapped(card_x, card_y + y0 * px, card_x + view_w * px, card_y + (y0 + h) * px, n);
             g_clear_pointer(&strips[i], gsk_render_node_unref);
             strips[i] = gsk_cairo_node_new(&r);
@@ -1450,10 +1624,6 @@ static void card_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
             cairo_destroy(cr);
         }
         gtk_snapshot_append_node(snapshot, strips[i]);
-    }
-    for (int i = 0; i < count; i++) if (news[i]) { // only now: neighbours share a row when shrunk
-        int from = from_row[i] / z, to = MIN(ceil(from_row[i + 1] / z), sheet_h);
-        memcpy(before + from * sheet_w, sheet + from * sheet_w, (to - from) * sheet_w * 4);
     }
     gboolean reword = !words[0] || all || old_t != shown || old_forecast != forecast;
     for (int i = 0; i < 2; i++) { // place and weather; hours. Kept apart so that the lake between them never repaints text
@@ -1984,14 +2154,14 @@ static int preview(const char *file, double hour, int code) {
     for (int i = 0; i < 24; i++) hours[i] = (Hour){ 12 - 6 * cos((i - 3) / 24.0 * 2 * G_PI), code };
     shown = CLAMP(hour, 0, 23);
     set_digits();
-    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, (W + 20) * 4, (H + 20) * 4);
-    cairo_t *cr = cairo_create(s);
-    cairo_scale(cr, 4, 4);
+    if (!conf.size) conf.size = 65;
     compose(shown, 12.3);
-    cairo_save(cr);
-    cairo_scale(cr, .5, .5);
-    paint_pixels(cr, sheet, sheet_w, sheet_w, sheet_h);
-    cairo_restore(cr);
+    pixelate(zoom() / 2);
+    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, view_w * 6, view_h * 6);
+    cairo_t *cr = cairo_create(s);
+    cairo_scale(cr, 6, 6);
+    paint_pixels(cr, view, view_w, view_w, view_h);
+    cairo_scale(cr, zoom(), zoom());
     cairo_translate(cr, pad, pad);
     paint_text(cr, shown);
     cairo_destroy(cr);
