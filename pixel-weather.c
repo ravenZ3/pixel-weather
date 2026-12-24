@@ -1217,7 +1217,7 @@ static void text(cairo_t *cr, const char *s, double x, double y, double size, gb
     pango_layout_set_font_description(l, d);
     pango_layout_set_text(l, s, -1);
     if (!centered) { // long place names stop before the digits
-        pango_layout_set_width(l, 104 * PANGO_SCALE);
+        pango_layout_set_width(l, (conf.set ? 104 : W - 32) * PANGO_SCALE); // no digits before a place is set
         pango_layout_set_ellipsize(l, PANGO_ELLIPSIZE_END);
     } else {
         int w;
@@ -1459,7 +1459,7 @@ static void card_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
     for (int i = 0; i < 2; i++) { // place and weather; hours. Kept apart so that the lake between them never repaints text
         if (reword) {
             double x = card_x + (pad + 8) * c, y = card_y + (pad + (i ? SCENE : 10)) * c;
-            graphene_rect_t r = snapped(x, y, x + (i ? W - 16 : 116) * c, y + (i ? H - SCENE : 30) * c, n);
+            graphene_rect_t r = snapped(x, y, x + (i || !conf.set ? W - 16 : 116) * c, y + (i ? H - SCENE : 30) * c, n);
             g_clear_pointer(&words[i], gsk_render_node_unref);
             words[i] = gsk_cairo_node_new(&r);
             cairo_t *cr = gsk_cairo_node_get_draw_context(words[i]);
