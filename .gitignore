@@ -1,0 +1,6 @@
+/pixel-weather
+/old/
+/post/
+/preview*
+/aur/*
+!/aur/PKGBUILD
