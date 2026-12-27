@@ -1,5 +1,5 @@
 // Pixel-art weather widget for the Linux desktop.
-// There are no image files. At start the scene, a coast, a castle on a lake, a valley of waterfalls, Mount Fuji, Paris or San Francisco, is drawn as materials with a brightness, then painted
+// There are no image files. At start the scene, a coast, a castle on a lake, a valley of waterfalls, Mount Fuji, Paris, San Francisco or a cabin by a pond, is drawn as materials with a brightness, then painted
 // once for each of nine kinds of light. Every frame adds what moves: sky, sun, clouds, ripples, rain, digits, chart.
 // Wayland with layer-shell: sits on the desktop layer. X11, or Wayland without layer-shell: a window kept below others.
 #include <gdk/wayland/gdkwayland.h>
@@ -35,8 +35,8 @@ typedef struct { double temp; int code; } Hour;
 typedef struct { double rain, snow, storm, fog, cover, night; } Mood;
 
 static struct { char *name, *corner; double lat, lon; int margin, pixel, size, x, y; int scene; gboolean set, placed, fahrenheit, clock24; } conf;
-enum { COAST, CASTLE, VALLEY, FUJI, PARIS, FRISCO };
-static const char *scenes[] = { "coast", "castle", "valley", "fuji", "paris", "san-francisco" };
+enum { COAST, CASTLE, VALLEY, FUJI, PARIS, FRISCO, CABIN };
+static const char *scenes[] = { "coast", "castle", "valley", "fuji", "paris", "san-francisco", "cabin" };
 static int scene_named(const char *s) { for (guint i = 0; s && i < G_N_ELEMENTS(scenes); i++) if (!strcmp(s, scenes[i])) return i; return COAST; }
 static Hour hours[24];
 static double sunrise = 6.5, sunset = 18;
@@ -174,7 +174,7 @@ static guint32 dim(guint32 c) { // moonless blue
 }
 
 // ---------- drawing the castle ----------
-enum { AIR, STONE, ROOF, ROCK, GRASS, WINDOW, FAR, HILL, WOOD, LAKE, FRONT, SAND, CLIFF, MEADOW, LEAF, FALL, RED, BLOOM, CAP, IRON, ROAD, AZURE, BUTTER };
+enum { AIR, STONE, ROOF, ROCK, GRASS, WINDOW, FAR, HILL, WOOD, LAKE, FRONT, SAND, CLIFF, MEADOW, LEAF, FALL, RED, BLOOM, CAP, IRON, ROAD, AZURE, BUTTER, LOG, PLANK };
 #define SHORE 158 // where the rock meets the lake
 
 typedef struct { guint32 stone[3], roof[3], rock[3], grass[3], far[3], wood[3], lake[2], glint; double lit; } Paints; // dark, middle, light
@@ -1275,6 +1275,113 @@ static void build_frisco(void) {
     box(x - 1, x + 2.5, y - 3, y + 2, WINDOW, .001); box(x - 1.5, x + 3, y - 3.5, y - 3, ROOF, .05); box(x - .5, x + 2, y - 4.5, y - 3.5, ROOF, .05); box(x, x + 1.5, y - 6, y - 4.5, ROOF, .05);
 }
 
+// ---------- drawing the cabin ----------
+#define POND 136 // where the water begins
+static const guint32 logs[SCENES][3] = { // timber and earth
+    [DAWN] = { 0x4e2a3c, 0x9c5a50, 0xe09674 }, [MORNING] = { 0x42301f, 0x92643a, 0xd8a868 }, [NOON] = { 0x4a2c1c, 0x9c6434, 0xdca05a },
+    [GOLDEN] = { 0x3e2818, 0x96602c, 0xe0a048 }, [DUSK] = { 0x2a1016, 0x742e1c, 0xcc6a2c }, [NIGHT] = { 0x161426, 0x3e3340, 0x74605e },
+    [STORM] = { 0x181c22, 0x40393a, 0x6e6259 }, [RAIN] = { 0x2c2a2c, 0x6a5648, 0xa4866a }, [GRAY] = { 0x3e3230, 0x866a50, 0xc4a07c },
+    [FOG] = { 0x74726e, 0x9a8e82, 0xbcb0a0 }, [SNOW] = { 0x3c3448, 0x806a68, 0xc0a494 },
+};
+static double tile(double x, double y, int seed) { return hash((int)floor(x) + seed, (int)floor(y)) - .5; } // one shade per block of 2x2 pixels
+static void leaf_cube(double x0, double x1, double y0, double y1, double side, int m, double light) { // front, and a darker side from `side` on
+    EACH(x0, x1, y0, y1) {
+        if ((y >= y1 - 1 || x < x0 + 1 || x >= x1 - 1) && tile(x, y, 7) > .22) continue; // ragged rim
+        double t = light - (x >= side ? .2 : 0) + tile(x, y, 3) * .42 + (y < y0 + 1.5 ? .22 : 0) - (y - y0) / (y1 - y0) * .16;
+        put(x, y, m, tile(x, y, 11) > .4 ? t - .28 : t);
+    }
+}
+static void log_post(double x0, double x1, double y0, double y1) { EACH(x0, x1, y0, y1) put(x, y, LOG, (x < x0 + (x1 - x0) * .55 ? .55 : .25) + (noise(x * 1.7, y / 5) - .5) * .4); }
+static void boards(double x0, double x1, double y0, double y1, double light) { EACH(x0, x1, y0, y1) { double v = fmod(y, 2.5); put(x, y, LOG, light + (v < .5 ? .2 : v >= 2 ? -.24 : 0) + tile(x / 5, y / 2.5, 21) * .16); } }
+static void lantern(double x, double y) { // y is what it stands on
+    box(x - .5, x + 2, y - 3.5, y, WINDOW, 0); box(x, x + 1.5, y - 4, y - 3.5, ROAD, .9); box(x - .5, x + 2, y - .5, y, ROAD, .1);
+}
+static void turf(double x0, double x1, double top, double foot) { // grass on earth, with a stepped edge
+    EACH(x0, x1, top, foot) {
+        double grass = 2.5 + floor(hash((int)floor(x / 2), 33) * 3) * .75, v = y - top;
+        put(x, y, v < grass ? LEAF : LOG, v < grass ? .66 - v * .06 + tile(x, y, 5) * .3 : y >= foot - .5 ? .02 : .34 + tile(x, y, 9) * .4 - (v - grass) * .02);
+    }
+}
+static void build_cabin(void) {
+    for (double x = 0; x < W; x += .5) for (double y = 124; y < POND; y += .5) put(x, y, FAR, .85);
+    static const double far[][3] = { { -4, 28, 92 }, { 25, 48, 99 }, { 47, 68, 106 }, { 67, 88, 109 }, { 86, 108, 100 }, { 104, 124, 107 }, { 176, 200, 104 }, { 196, 236, 96 } }; // blocky woods in the haze
+    for (guint i = 0; i < G_N_ELEMENTS(far); i++) for (int k = 0; k < 4; k++) {
+        double w = far[i][1] - far[i][0], in = (3 - k) * w * .13;
+        EACH(half(far[i][0] + in), far[i][1] - in, far[i][2] + k * 5, k == 3 ? POND : far[i][2] + k * 5 + 5.5) put(x, y, bayer(floor(x * 2), floor(y * 2)) < .5 ? FAR : MEADOW, .3 + (i % 2) * .16 + floor(tile(x / 4, y / 4, i) * 4) * .07 - (x > far[i][0] + w * .6 ? .1 : 0));
+    }
+    box(0, W, POND, SCENE, LAKE, 0);
+
+    // left bank with two small trees
+    turf(0, 61, 138, 141.5); turf(0, 49, 137, 145);
+    log_post(6, 12, 124, 138.5); leaf_cube(0, 24, 116, 126.5, 13, LEAF, .42); leaf_cube(4, 17, 107, 116.5, 11, LEAF, .46);
+    log_post(33, 39, 126, 139); leaf_cube(25, 49, 118, 127.5, 36, LEAF, .44); leaf_cube(31, 42, 110, 118.5, 37, LEAF, .48);
+
+    // right bank, in two steps, and the big trees
+    turf(184, W, 138, 150);
+    log_post(199, 207, 108, 140); leaf_cube(189, 216, 102, 110.5, 204, LEAF, .3); leaf_cube(182, 222, 82, 103, 206, LEAF, .42); leaf_cube(193, 214, 75, 83, 206, LEAF, .48);
+    log_post(220, 227, 124, 142); leaf_cube(205, W, 114, 128, 224, LEAF, .38); leaf_cube(214, W, 100, 115, 226, LEAF, .42);
+    turf(128, 146, 148, 157); turf(146, 178, 148, 158.5); turf(178, 206, 149, 160); turf(206, W, 150, 162);
+
+    // the cabin: side wall, front wall, porch
+    boards(159, 186, 121, 145, .36); log_post(183, 186, 121, 145); log_post(157, 161, 121, 147);
+    box(171, 176, 126, 134.5, STONE, .85); box(172, 175, 127, 133.5, WINDOW, .2);
+    boards(103, 158, 121, 147, .46);
+    EACH(103, 158, 121, 125) put(x, y, LOG, .06 + (y - 121) * .05); // shade under the balcony
+    box(125.5, 134, 126.5, 143, LOG, .1); EACH(126.5, 133, 127.5, 143) put(x, y, LOG, .3 - (fmod(x, 2) < .5 ? .14 : 0)); box(131.5, 132, 135, 136, STONE, .9);
+    box(107.5, 111, 128, 135, WINDOW, .3); box(118, 122, 128, 135, WINDOW, .15); box(146, 151, 128, 135, WINDOW, .25);
+    for (int i = 0; i < 3; i++) { double x = (double[]){ 109, 120, 148.5 }[i]; box(x, x + .5, 128, 135, LOG, .1); }
+    box(103, 147, 143, 148.5, ROAD, .35); for (double x = 103; x < 147; x += .5) { put(x, 143, ROAD, 1); if (fmod(x, 5) < .5) box(x, x + .5, 144, 148, ROAD, .1); }
+    EACH(122, 139, 145.5, 149.5) put(x, y, ROAD, fmod(y, 2) < .5 ? 1 : .62); // steps
+
+    // roof: the long side first, then the gable in steps with its recess, window and balcony
+    for (double y = 86; y < 123; y += .5) {
+        double step = floor((y - 86) / 2.5) * 2.5, k = step / 36, a = 130 + k * 31, b = 163 + k * 29;
+        if (y < 88.5) b = 160;
+        for (double x = half(a); x < b; x += .5) { double v = fmod(y - 86, 2.5); put(x, y, PLANK, .5 - k * .1 + (v < .5 ? .32 : v >= 2 ? -.34 : 0) + tile(x / 6, step / 2.5, 41) * .16 - (x >= b - 1 ? .2 : 0)); }
+    }
+    for (double y = 86; y < 123; y += .5) {
+        double step = floor((y - 86) / 2.5) * 2.5, k = step / 36, out = 3.5 + k * 34, in = out - 7.5;
+        for (double x = half(126.5 - out); x < 126.5 + out; x += .5) {
+            double d = fabs(x + .25 - 126.5), v = fmod(y - 86, 2.5);
+            if (d >= in || y < 93.5) put(x, y, PLANK, (x < 126.5 ? .72 : .56) + (v < .5 ? .3 : v >= 2 ? -.4 : 0) - (d >= out - .5 ? .2 : 0) + tile(x / 3, step, 43) * .1);
+            else put(x, y, LOG, d >= in - 2.5 ? .04 : y < 98 ? .08 : .3 + (v < .5 ? .12 : v >= 2 ? -.16 : 0));
+        }
+    }
+    box(120, 134, 101, 113, STONE, .95); box(121, 133, 102, 112, WINDOW, .1); box(126.5, 127.5, 102, 112, STONE, .9); box(121, 133, 106.5, 107.5, STONE, .85);
+    EACH(103, 151, 119, 122.5) put(x, y, LOG, y < 119.5 ? .95 : y < 121 ? .62 : .2); // balcony floor
+    for (double x = 107; x < 147; x += .5) for (double y = 111; y < 119; y += .5) if (y < 112.5 || (y > 114.5 && y < 115.5) || fmod(x - 107, 6) < 1.5) put(x, y, LOG, y < 111.5 ? 1 : fmod(x - 107, 6) < .5 ? .85 : .6);
+    log_post(110.5, 113.5, 122, 143.5); log_post(141, 144, 122, 143.5);
+    boards(103, 111, 137, 138.5, .7); boards(144, 158, 137, 138.5, .7);
+    EACH(146, 157, 81, 105) if (y < 100 || x > 146 + (y - 100) * 1.3) put(x, y, ROAD, (x < 152 ? .62 : .34) + tile(x / 1.5, y / 1.5, 51) * .6 + (y < 82 ? .3 : 0)); // cobbled chimney
+    box(145, 158, 82, 84.5, ROAD, .8); EACH(145, 158, 84, 84.5) put(x, y, ROAD, .1);
+    box(92.5, 93, 122, 125, ROAD, .1); lantern(92, 129); box(116, 116.5, 124, 127, ROAD, .1); lantern(115.5, 131); box(154.5, 155, 122, 126, ROAD, .1); lantern(154, 130);
+
+    // the garden
+    static const double tufts[][3] = { { 86, 143, 150 }, { 95, 141, 150 }, { 146, 143, 151 }, { 154, 142, 151 }, { 186, 142, 150 }, { 180, 144, 150 }, { 210, 145, 151 }, { 222, 146, 152 } };
+    turf(82, 104, 146, 153);
+    for (guint i = 0; i < G_N_ELEMENTS(tufts); i++) for (double x = -5; x < 6; x += 1) {
+        double tall = (tufts[i][2] - tufts[i][1]) * (1 - fabs(x) / 8) * (.6 + hash(i * 20 + x + 5, 61) * .6);
+        box(tufts[i][0] + x, tufts[i][0] + x + 1, half(tufts[i][2] - tall), tufts[i][2], LEAF, .35 + hash(i * 20 + x + 5, 62) * .5);
+        if (hash(i * 20 + x + 5, 63) > .82) box(tufts[i][0] + x, tufts[i][0] + x + 1, half(tufts[i][2] - tall) - 1, half(tufts[i][2] - tall), BLOOM, .9);
+    }
+    EACH(165, 177, 143, 150) { double u = fmod(x - 165, 6), v = y - 143; put(x, y, LOG, u < .5 || v < .5 ? .75 : u >= 5.5 || v >= 6.5 ? .04 : fabs(u - v * .85) < .6 ? .55 : .24); } // crates
+
+    // the dock
+    for (double x = 52; x < 130; x += .5) {
+        double k = (x - 52) / 78, back = 156 - k * 5, edge = 163 - k * 6.5;
+        for (double y = half(back); y < edge; y += .5) put(x, y, LOG, y >= edge - 2.5 ? (y < edge - 2 ? .1 : .4 + tile(x / 6, y, 71) * .2) : .84 - (fmod(x + (y - back) * 1.2, 5) < .5 ? .4 : 0) + tile(x / 5, 1, 72) * .16);
+        for (int j = 0; j < 2; j++) { double y = half(back - 6 + j * 3); put(x, y, LOG, .7); put(x, y + .5, LOG, .5); put(x, y + 1, LOG, .12); }
+    }
+    static const double back_posts[][3] = { { 70, 147, 155 }, { 95, 145, 153 }, { 122, 143, 151 } }, posts[][4] = { { 48, 56, 151, 167 }, { 73, 81.5, 152, 169 }, { 95, 101, 150, 166 }, { 111, 115.5, 148, 164 }, { 127, 131, 146, 161 } };
+    for (int i = 0; i < 3; i++) { log_post(back_posts[i][0], back_posts[i][0] + 3.5, back_posts[i][1], back_posts[i][2]); lantern(back_posts[i][0] + 1, back_posts[i][1]); }
+    for (double x = 77; x < 129; x += .5) for (int j = 0; j < 2; j++) { double y = half(155 - (x - 77) / 52 * 5.5 + j * 3.5); put(x, y, LOG, .95); put(x, y + .5, LOG, .7); put(x, y + 1, LOG, .15); }
+    for (int i = 0; i < 5; i++) {
+        double a = posts[i][0], b = posts[i][1], t = posts[i][2];
+        log_post(a, b, t, posts[i][3]); box(a, b, t, t + 1, LOG, .95); box(a, b, t + 1, t + 1.5, LOG, .15);
+        if (i != 3) lantern(half((a + b) / 2) - .5, t);
+    }
+}
+
 // Colors for the coast: basalt, whitewash and red paint, everything a little greyer than at the castle.
 static guint32 times(guint32 a, guint32 b) { return (a >> 16 & 255) * (b >> 16 & 255) / 255 << 16 | (a >> 8 & 255) * (b >> 8 & 255) / 255 << 8 | (a & 255) * (b & 255) / 255; }
 static guint32 grey(guint32 c, double k) { guint32 v = ((c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)) / 10; return blend(c, v * 93 / 100 << 16 | v << 8 | MIN(v * 105 / 100, 255), k); }
@@ -1289,8 +1396,8 @@ static void set_scene(void) {
     is = conf.scene;
     memcpy(colors, colors0, sizeof colors0); memcpy(paints, paints0, sizeof paints0);
     memset(mat, AIR, sizeof mat); memset(tone, 0, sizeof tone);
-    horizon = conf.scene == CASTLE ? 143 : conf.scene == VALLEY ? 133 : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : conf.scene == FRISCO ? GATE : SEA;
-    shore = conf.scene == CASTLE ? SHORE : conf.scene == VALLEY ? POOL : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : conf.scene == FRISCO ? GATE : SEA;
+    horizon = conf.scene == CASTLE ? 143 : conf.scene == VALLEY ? 133 : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : conf.scene == FRISCO ? GATE : conf.scene == CABIN ? POND : SEA;
+    shore = conf.scene == CASTLE ? SHORE : conf.scene == VALLEY ? POOL : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : conf.scene == FRISCO ? GATE : conf.scene == CABIN ? POND : SEA;
     if (conf.scene == COAST) for (int i = 0; i < SCENES; i++) {
         Paints *p = &paints[i];
         for (int k = 0; k < 3; k++) {
@@ -1305,7 +1412,7 @@ static void set_scene(void) {
         colors[i].ink[0] = grey(colors[i].ink[0], .2);
     }
     if (conf.scene == VALLEY) for (int i = 0; i < SCENES; i++) if (i != NIGHT && i != SNOW) for (int k = 0; k < 3; k++) paints[i].roof[k] = blend(paints[i].roof[k], leaves[i][k], .22); // slate gone a little green
-    if (conf.scene == CASTLE) build_castle(); else if (conf.scene == VALLEY) build_valley(); else if (conf.scene == FUJI) build_fuji(); else if (conf.scene == PARIS) build_paris(); else if (conf.scene == FRISCO) build_frisco(); else build_coast();
+    if (conf.scene == CASTLE) build_castle(); else if (conf.scene == VALLEY) build_valley(); else if (conf.scene == FUJI) build_fuji(); else if (conf.scene == PARIS) build_paris(); else if (conf.scene == FRISCO) build_frisco(); else if (conf.scene == CABIN) build_cabin(); else build_coast();
     for (int i = 0; i < SCENES; i++) paint_scene(i);
     for (int i = 0; i <= SCENES; i++) build_halo(i);
     drawn++; forecast++;
@@ -1336,7 +1443,7 @@ static void build_halo(int s) {
     double lit = s == SCENES ? .6 : paints[s].lit;
     for (int y = 0; y < FS; y++) for (int x = 0; x < FW; x++) {
         double t = tone[y][x], v = 0;
-        if (mat[y][x] == WINDOW && t < lit) v = t <= .01 ? 4 : 1; // a bare lamp is brighter than a window
+        if (mat[y][x] == WINDOW && (t < lit || t == 0)) v = t <= .01 ? 4 : 1; // a bare lamp is brighter than a window
         else if (mat[y][x] == IRON && (s == NIGHT || s == SCENES)) v = conf.scene == PARIS ? .26 : .03;
         close[y * FW + x] = wide[y * FW + x] = v;
     }
@@ -1358,13 +1465,14 @@ static void paint_scene(int s) {
     for (int k = 0; k < 3; k++) sand[k] = blend(p->stone[k], p->rock[k], .45);
     guint32 cliff[3], meadow[3], fall[3] = { blend(p->lake[0], p->lake[1], .55), blend(p->lake[1], foam_color(s), .3), blend(p->lake[1], foam_color(s), .85) };
     for (int k = 0; k < 3; k++) { cliff[k] = blend(p->rock[k], p->far[k], .5); meadow[k] = blend(leaves[s][k], p->far[k], .5); }
+    static const guint32 snowy[3] = { 0x8496b6, 0xccd8e6, 0xffffff };
     guint32 road[3], azure[3], butter[3]; // asphalt, and two colors of house paint
     for (int k = 0; k < 3; k++) {
         road[k] = blend(grey(p->stone[k], .7), p->lake[0], k == 2 ? .3 : .42);
         azure[k] = times(blend(p->stone[k], 0xffffff, s == NIGHT ? 0 : .16), 0x9cc8f4); butter[k] = times(blend(p->stone[k], 0xffffff, s == NIGHT ? 0 : .08), 0xffe08c);
     }
     guint32 cap[3] = { blend(p->far[1], foam_color(s), .3), blend(p->far[2], foam_color(s), .62), blend(p->far[2], foam_color(s), .95) };
-    const guint32 *pairs[] = { [STONE] = p->stone, [ROOF] = p->roof, [ROCK] = p->rock, [GRASS] = p->grass, [FAR] = p->far, [HILL] = p->wood, [WOOD] = p->wood, [SAND] = sand, [CLIFF] = cliff, [MEADOW] = meadow, [LEAF] = leaves[s], [FALL] = fall, [RED] = reds[s], [BLOOM] = blooms[s], [CAP] = cap, [IRON] = irons[s], [ROAD] = road, [AZURE] = azure, [BUTTER] = butter };
+    const guint32 *pairs[] = { [STONE] = p->stone, [ROOF] = p->roof, [ROCK] = p->rock, [GRASS] = p->grass, [FAR] = p->far, [HILL] = p->wood, [WOOD] = p->wood, [SAND] = sand, [CLIFF] = cliff, [MEADOW] = meadow, [LEAF] = leaves[s], [FALL] = fall, [RED] = reds[s], [BLOOM] = blooms[s], [CAP] = cap, [IRON] = irons[s], [ROAD] = road, [AZURE] = azure, [BUTTER] = butter, [LOG] = logs[s], [PLANK] = s == SNOW ? snowy : logs[s] };
     int above[FW] = { 0 }; // the last row over each column that is not water
     for (int j = 0; j < FS; j++) for (int i = 0; i < FW; i++) {
         int m = mat[j][i];
@@ -1372,7 +1480,7 @@ static void paint_scene(int s) {
         guint32 c = 0;
         if (m == AIR) c = colors[s].sky[7];
         else if (m == FRONT) c = colors[s].ink[0];
-        else if (m == WINDOW) c = t < p->lit ? blend(0xffb43c, 0xffe79a, hash(i, j) * .5 + (t * 7 - floor(t * 7)) * .5) : t >= 1 ? blend(p->wood[0], p->lake[0], .5) : blend(p->stone[0], 0x05080f, .35);
+        else if (m == WINDOW) c = t < p->lit || t == 0 ? blend(0xffb43c, 0xffe79a, hash(i, j) * .5 + (t * 7 - floor(t * 7)) * .5) : t >= 1 ? blend(p->wood[0], p->lake[0], .5) : blend(p->stone[0], 0x05080f, .35);
         else if (m == LAKE) { // the picture upside down, squeezed, under streaks of light
             if (conf.scene == COAST) { // open sea: darker toward us, with each rock upside down under itself
                 double d = y - SEA, n = noise(x / (4 + d * .7), y / (.7 + d * .03)) * .6 + noise(x / 3, y / .6 + 9) * .4;
@@ -1382,7 +1490,7 @@ static void paint_scene(int s) {
                 art[s][j][i] = c;
                 continue;
             }
-            if (conf.scene == FUJI || conf.scene == PARIS || conf.scene == FRISCO) { // calm water: everything stands on its own reflection
+            if (conf.scene == FUJI || conf.scene == PARIS || conf.scene == FRISCO || conf.scene == CABIN) { // calm water: everything stands on its own reflection
                 double d = y - horizon, n = noise(x / (7 + d * .2), y / (.8 + d * .012)) * .6 + noise(x / 3.5, y / .7 + 9) * .4;
                 c = blend(p->lake[0], p->lake[1], floor(CLAMP(.86 - d / 52 + (n - .5) * .9, 0, .99) * 6 + grain * .8) / 6);
                 int from = above[i] - 1 - (j - above[i]) * 1.55;
@@ -1405,7 +1513,7 @@ static void paint_scene(int s) {
             c = t < .5 ? blend(pairs[m][0], pairs[m][1], t * 2) : blend(pairs[m][1], pairs[m][2], t * 2 - 1);
         }
         if (m != LAKE) above[i] = j;
-        double low = exp(-pow((y - (conf.scene == COAST ? 126 : conf.scene == VALLEY ? 139 : conf.scene == FUJI ? 135 : conf.scene == PARIS ? 140 : conf.scene == FRISCO ? 118 : 151)) / 7, 2)) * (.55 + fbm(x / 24, y / 4) * .8);
+        double low = exp(-pow((y - (conf.scene == COAST ? 126 : conf.scene == VALLEY ? 139 : conf.scene == FUJI || conf.scene == CABIN ? 135 : conf.scene == PARIS ? 140 : conf.scene == FRISCO ? 118 : 151)) / 7, 2)) * (.55 + fbm(x / 24, y / 4) * .8);
         if (s == DAWN && m != FRONT && m != AIR && low > .08) c = blend(c, colors[s].sky[7], MIN(.8, floor(low * 8 + grain * .8) / 10)); // mist
         art[s][j][i] = c;
     }
@@ -1594,6 +1702,7 @@ static void look_at(double t) {
     now.sx = 28 + 92 * sin(k * G_PI / 2); now.sy = conf.scene == CASTLE ? 101 - 66 * sin(k * G_PI) : 119 - 84 * sin(k * G_PI);
     if (conf.scene == VALLEY) { now.sx = 126 + 20 * k - 46 * sin(k * G_PI); now.sy = 97 - 61 * sin(k * G_PI); } // rises and sets in the gap between the mountains
     if (conf.scene == FRISCO) { now.sx = 98 + 14 * k - 24 * sin(k * G_PI); now.sy = 97 - 57 * sin(k * G_PI); } // between the towers of the bridge
+    if (conf.scene == CABIN) { now.sx = 62 + 14 * k + 17 * sin(k * G_PI); now.sy = 95 - 50 * sin(k * G_PI); }
     if (conf.scene == PARIS) { now.sx = 76 + 78 * k - 36 * sin(k * G_PI); now.sy = 104 - 64 * sin(k * G_PI); } // up on one side of the tower, down on the other
     if (conf.scene == FUJI) { now.sx = 66 + 94 * k - 22 * sin(k * G_PI); now.sy = 101 - 63 * sin(k * G_PI); }
     double dark = MAX(24 - (sunset - sunrise), 1), mk = CLAMP((t > sunset ? t - sunset : t + 24 - sunset) / dark, 0, 1);
@@ -1633,6 +1742,7 @@ static void build_shine(void) {
         }
         for (int y = 0; y < FS; y++) for (int x = 0; x < FW; x++) {
             float dx = x / 2.0f - cx, dy = y / 2.0f - cy, d = sqrtf(dx * dx + dy * dy) - disc;
+            if (conf.scene == CABIN) { float u = MAX(fabsf(dx) - disc / 1.15f, 0), v = MAX(fabsf(dy) - disc / 1.15f, 0); d = u || v ? sqrtf(u * u + v * v) : -1; }
             int what = mat[y][x];
             float v = d < 0 ? what == AIR && s != FOG ? 0 : fall[0] : fall[MIN((int)(d * 4), 1199)];
             shine[i][y][x] = 255 * v * (what == AIR ? 1 : what == FRONT ? .25f : .62f);
@@ -1646,6 +1756,7 @@ static inline guint32 glow(guint32 p, int x, int y, int i, double grain) { // li
     return p;
 }
 
+static double from_center(double dx, double dy) { return conf.scene == CABIN ? MAX(fabs(dx), fabs(dy)) * 1.15 : hypot(dx, dy); } // the cabin's sun and moon are square
 static guint32 sky_pixel(int s, int x, int y, double grain, guint32 row) {
     const Colors *c = &colors[s];
     double ux = x / 2.0, uy = y / 2.0;
@@ -1654,22 +1765,24 @@ static guint32 sky_pixel(int s, int x, int y, double grain, guint32 row) {
         double u = 14 * CLAMP(lid_at(x, y), 0, .999);
         int n = MIN(14, (int)(u + grain));
         p = n & 1 ? blend(c->sky[n / 2], c->sky[MIN(7, n / 2 + 1)], .5) : c->sky[n / 2];
-        if (s == FOG && hypot(ux - now.sx, uy - now.sy) < 13 && now.m.night < .5) p = blend(p, 0xfff6e0, .55); // a pale disc
+        if (s == FOG && from_center(ux - now.sx, uy - now.sy) < 13 && now.m.night < .5) p = blend(p, 0xfff6e0, .55); // a pale disc
         return p;
     }
     gboolean covered = now.m.cover > .9; // no sun or moon
+    int cx = conf.scene == CABIN ? x - x % 6 : x, cy = conf.scene == CABIN ? y - y % 6 : y; // and its clouds are made of blocks
     if (s == NIGHT && !covered) {
-        double dx = ux - now.mx, dy = uy - now.my, d = fabs(dx) < 40 && fabs(dy) < 40 ? hypot(dx, dy) : 99;
+        double dx = ux - now.mx, dy = uy - now.my, d = fabs(dx) < 40 && fabs(dy) < 40 ? from_center(dx, dy) : 99;
         if (d < 11) { // seas, craters, a shaded rim
             double sea = fbm(dx / 6 + 20, dy / 6 + 7), v = 1 - smooth((sea - .5) * 9) * .3 - MAX(0, (dx + dy) / 11 - .55) * .5;
-            if (fabs(hypot(dx + 3, dy - 5) - 1.6) < .4 || fabs(hypot(dx - 5, dy - 2) - 1.3) < .4) v -= .12;
+            if (conf.scene == CABIN) v = 1 - floor(noise(floor(dx / 3.2) * 1.7 + 9, floor(dy / 3.2) * 1.7) * 3) * .22;
+            else if (fabs(hypot(dx + 3, dy - 5) - 1.6) < .4 || fabs(hypot(dx - 5, dy - 2) - 1.3) < .4) v -= .12;
             p = blend(0x8d96a0, c->ink[3], floor(CLAMP(v, 0, 1) * 6 + grain) / 7);
-        } else if (d > 17 && y < 210 && cloud[y][x] <= 0) bare[y][x] = 1;
+        } else if (d > 17 && y < 210 && cloud[cy][cx] <= 0) bare[y][x] = 1;
     } else if (s != NIGHT && !covered) {
-        double dx = ux - now.sx, dy = uy - now.sy, d = fabs(dx) < 60 && fabs(dy) < 60 ? hypot(dx, dy) : 99;
+        double dx = ux - now.sx, dy = uy - now.sy, d = fabs(dx) < 60 && fabs(dy) < 60 ? from_center(dx, dy) : 99;
         if (d < 14) p = c->ink[3];
     }
-    if (y < SKY * 2 && cloud[y][x] > 0) p = blend(c->cloud[0], c->cloud[1], CLAMP((int)(cloud[y][x] * 4 + grain * .9), 0, 4) / 4.0);
+    if (y < SKY * 2 && cloud[cy][cx] > 0) p = blend(c->cloud[0], c->cloud[1], CLAMP((int)(cloud[cy][cx] * 4 + grain * .9), 0, 4) / 4.0);
     return p;
 }
 
@@ -1941,6 +2054,17 @@ static void render_sails(double clock) { // two sailing boats that take their ti
         for (int v = 3; v < 11; v++) for (int u = -3; u <= 3; u++) if (hash(u + (int)(clock * 2), v) > .55 && water(x0 + u, foot + v)) fleck(x0 + u, foot + v, sail, .35);
     }
 }
+static void render_smoke(double clock) { // square puffs from the chimney, bent by the wind
+    guint32 c = blend(paints[now.s[0]].stone[2], 0xd8dee4, .6);
+    if (now.dim[0] || now.s[0] == NIGHT) c = blend(dim(c), 0x7f93b4, .35);
+    double wind = 1 + now.m.rain + now.m.storm * 1.5;
+    for (int i = 0; i < 16; i++) {
+        double q = fmod(i / 16.0 + clock * .045, 1);
+        int r = 5 + q * 10, x = (151 + q * q * 20 * wind + sin(q * 9 + clock * .4) * 2.2 * q) * 2, y = (80 - q * 40) * 2;
+        x -= x % 2; y -= y % 2;
+        for (int v = 0; v < r; v++) for (int u = 0; u < r; u++) if (open_sky(x + u - r / 2, y + v - r / 2) && hash((x + u) / 2 + i * 9, (y + v) / 2) > q * .55) fleck(x + u - r / 2, y + v - r / 2, c, .8 * (1 - q));
+    }
+}
 static void render_lights(double clock) { // lamps on the bridge, sparkle on the tower
     double on = now.s[0] == NIGHT || now.dim[0] ? 1 : MAX(now.m.storm, now.m.fog) * .6;
     if (on <= 0) return;
@@ -1975,6 +2099,7 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
     if (conf.scene == FUJI) render_petals(clock);
     if (conf.scene == PARIS) { render_boat(clock); render_lights(clock); }
     if (conf.scene == FRISCO) { render_sails(clock); render_lights(clock); }
+    if (conf.scene == CABIN) render_smoke(clock);
 
     if (now.s[0] == NIGHT || now.s[1] == NIGHT) { // stars twinkle slowly, each in its own time
         static struct { short x, y; float size, beat; } stars[700];
@@ -2046,7 +2171,7 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
         }
         for (int i = 0, n = 6 + m->rain * 44; i < n; i++) { // rings on the lake
             double p = hash(i, 6) + clock * .9, q = fmod(p, 1), r = 2 + q * 11;
-            int cx = hash(i, (int)p + 50) * FW, cy = (conf.scene == COAST ? 262 : conf.scene == VALLEY ? 334 : conf.scene == FRISCO ? 236 : conf.scene == FUJI || conf.scene == PARIS ? 292 : 322) + hash(i, (int)p + 80) * (conf.scene == COAST ? 62 : conf.scene == VALLEY ? 26 : conf.scene == FUJI || conf.scene == PARIS ? 64 : 34);
+            int cx = hash(i, (int)p + 50) * FW, cy = (conf.scene == COAST ? 262 : conf.scene == VALLEY ? 334 : conf.scene == FRISCO ? 236 : conf.scene == FUJI || conf.scene == PARIS || conf.scene == CABIN ? 292 : 322) + hash(i, (int)p + 80) * (conf.scene == COAST ? 62 : conf.scene == VALLEY ? 26 : conf.scene == FUJI || conf.scene == PARIS || conf.scene == CABIN ? 64 : 34);
             for (int j = 0; j < 44; j++) {
                 int x = cx + r * cos(j * .1428), y = cy + r * .32 * sin(j * .1428);
                 if (water(x, y)) fleck(x, y, 0xcfdde0, (1 - q) * .75 * dimmer);
@@ -2859,7 +2984,7 @@ int main(int argc, char **argv) {
     build_digits();
     if ((argc == 5 || argc == 6) && !strcmp(argv[1], "--preview")) { conf.scene = scene_named(argc == 6 ? argv[5] : NULL); set_scene(); return preview(argv[2], g_ascii_strtod(argv[3], NULL), atoi(argv[4])); }
     if (argc == 3 && !strcmp(argv[1], "--place")) { if (choose_place(argv[2])) return 1; }
-    else if (argc > 1) { g_printerr("usage: pixel-weather [--place CITY] [--preview FILE HOUR WMO_CODE [coast|castle|valley|fuji|paris|san-francisco]]\n"); return 2; }
+    else if (argc > 1) { g_printerr("usage: pixel-weather [--place CITY] [--preview FILE HOUR WMO_CODE [coast|castle|valley|fuji|paris|san-francisco|cabin]]\n"); return 2; }
     g_setenv("GSK_RENDERER", "cairo", FALSE); // a small 2D picture: no need to keep a GPU context around
     // Wayland without layer-shell (GNOME) cannot pin windows to the desktop, but XWayland can
     if (g_getenv("WAYLAND_DISPLAY") && g_getenv("DISPLAY") && !g_getenv("GDK_BACKEND")) {
