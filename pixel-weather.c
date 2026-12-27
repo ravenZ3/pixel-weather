@@ -1,5 +1,5 @@
 // Pixel-art weather widget for the Linux desktop.
-// There are no image files. At start the scene, a coast, a castle on a lake or a valley of waterfalls, is drawn as materials with a brightness, then painted
+// There are no image files. At start the scene, a coast, a castle on a lake, a valley of waterfalls or Mount Fuji, is drawn as materials with a brightness, then painted
 // once for each of nine kinds of light. Every frame adds what moves: sky, sun, clouds, ripples, rain, digits, chart.
 // Wayland with layer-shell: sits on the desktop layer. X11, or Wayland without layer-shell: a window kept below others.
 #include <gdk/wayland/gdkwayland.h>
@@ -35,8 +35,8 @@ typedef struct { double temp; int code; } Hour;
 typedef struct { double rain, snow, storm, fog, cover, night; } Mood;
 
 static struct { char *name, *corner; double lat, lon; int margin, pixel, size, x, y; int scene; gboolean set, placed, fahrenheit, clock24; } conf;
-enum { COAST, CASTLE, VALLEY };
-static const char *scenes[] = { "coast", "castle", "valley" };
+enum { COAST, CASTLE, VALLEY, FUJI };
+static const char *scenes[] = { "coast", "castle", "valley", "fuji" };
 static int scene_named(const char *s) { for (guint i = 0; s && i < G_N_ELEMENTS(scenes); i++) if (!strcmp(s, scenes[i])) return i; return COAST; }
 static Hour hours[24];
 static double sunrise = 6.5, sunset = 18;
@@ -174,7 +174,7 @@ static guint32 dim(guint32 c) { // moonless blue
 }
 
 // ---------- drawing the castle ----------
-enum { AIR, STONE, ROOF, ROCK, GRASS, WINDOW, FAR, HILL, WOOD, LAKE, FRONT, SAND, CLIFF, MEADOW, LEAF, FALL };
+enum { AIR, STONE, ROOF, ROCK, GRASS, WINDOW, FAR, HILL, WOOD, LAKE, FRONT, SAND, CLIFF, MEADOW, LEAF, FALL, RED, BLOOM, CAP };
 #define SHORE 158 // where the rock meets the lake
 
 typedef struct { guint32 stone[3], roof[3], rock[3], grass[3], far[3], wood[3], lake[2], glint; double lit; } Paints; // dark, middle, light
@@ -664,8 +664,8 @@ static void mountain(const double (*edge)[2], int n, int seed, double haze, doub
     }
 }
 // Leaves in round clumps, each lit from the upper left; the lower ones stand in front.
-static void tree(double cx, double cy, double rx, double ry, int seed) {
-    int n = 7 + rx * ry / 9;
+static void tree(double cx, double cy, double rx, double ry, int seed, int m) {
+    int n = m == LEAF ? 7 + rx * ry / 9 : 8 + 3.2 * MAX(rx, ry) / MIN(rx, ry) + rx * ry / 5;
     for (int i = 0; i < n; i++) {
         double v = (i + .5) / n * 2 - 1, a = hash(i, seed) * 2 - 1, r = MIN(rx, ry) * (.3 + hash(i, seed + 1) * .22);
         double px = cx + a * (rx - r * .6) * sqrt(1 - v * v * .8), py = cy + v * (ry - r * .5);
@@ -673,7 +673,8 @@ static void tree(double cx, double cy, double rx, double ry, int seed) {
             double dx = (x - px) / r, dy = (y - py) / r, d = hypot(dx, dy) + (noise(x / .9 + seed, y / .9) - .5) * .55;
             if (d > 1) continue;
             double t = .56 - dx * .2 - dy * .4 - (y - cy) / ry * .14 - a * .1 + (noise(x / 1.1, y / .8 + seed) - .5) * .55;
-            put(x, y, LEAF, d > .86 && dy > .1 ? .04 : t);
+            if (m == GRASS) t = t * .8 - .1; // pine needles are darker
+            put(x, y, m, d > .86 && dy > .1 ? (m == BLOOM ? .15 : .04) : t);
         }
     }
 }
@@ -786,7 +787,7 @@ static void build_valley(void) {
     for (int i = 0; i < 2; i++) { boulder(125 + i * 16, 156, 3.4, 7, 700 + i); boulder(123.5 + i * 18, 162, 2.6, 4, 704 + i); }
 
     // left: the great hall with its tower, two houses in front
-    tree(107, 119, 8, 8.5, 210);
+    tree(107, 119, 8, 8.5, 210, LEAF);
     hall(84, 97, 5, 107, 114, 126, 0);
     hall(17, 78, 9, 96, 109, 128, 1);
     gable(57, 5, 99, 108, 112); window(56, 102.5, 1, 4); window(58, 102.5, 1, 4); // dormer
@@ -794,14 +795,14 @@ static void build_valley(void) {
     for (double y = 104; y < 118; y += .5) { double w = 5 * sqrt(MAX(0, 1 - pow((y - 109) / 5, 2) * (y < 109))); for (double x = 41 - w; x < 41 + w; x += .5) put(half(x), y, STONE, w > 4.5 && x < 37 ? 1 : .72 - (x - 36) * .05 + masonry(x, y)); }
     window(40, 107, 2, 8);
     box(58, 66, 124, 142, STONE, .12);
-    tree(107, 129, 4.5, 4, 212); tree(159, 129, 4, 4, 222);
+    tree(107, 129, 4.5, 4, 212, LEAF); tree(159, 129, 4, 4, 222, LEAF);
     hall(15, 51, 8.5, 111, 124, 141, 1);
     hall(62, 95, 8, 115, 127, 142, 0);
     lancets(65, 86, 130, 6, 2.5);
     box(63.5, 87, 137.5, 138, STONE, .95); box(63.5, 87, 138, 138.5, STONE, .15);
 
     // right: a hall with a cross gable and a slim tower
-    tree(158, 119, 6.5, 8, 220);
+    tree(158, 119, 6.5, 8, 220, LEAF);
     belfry(196.5, 3.2, 79, 89, 114);
     hall(174, 214, 7, 111, 122, 136, 1);
     for (double y = 109; y < 122; y += .5) for (double x = half(166 + (y - 109) * .55); x < 209 - (y - 109) * .2; x += .5) if (y < 110) put(x, y, STONE, y == 109 ? 1 : .35); else if (mat_at(x, y) != STONE || x < 190) shingles(x, y, 109, .86 - (y - 109) * .03);
@@ -824,7 +825,7 @@ static void build_valley(void) {
     // round trees and bushes
     static const double bushes[][4] = { { 6, 118, 11, 13 }, { 4, 138, 12, 12 }, { 19, 140, 9, 9 }, { 32, 146, 7, 6 }, { 45, 144, 7, 5.5 }, { 58, 142, 4.5, 4 }, { 74, 147, 6, 5.5 }, { 95, 145, 6, 6.5 }, { 104, 141, 4, 5 },
         { 86, 145, 4, 3 }, { 29, 158, 8, 5 }, { 164, 142, 6, 5 }, { 174, 140, 5, 4 }, { 185, 141, 6, 4 }, { 207, 137, 7, 6 }, { 221, 126, 12, 14 }, { 226, 145, 9, 10 }, { 171, 164, 4, 3 } };
-    for (guint i = 0; i < G_N_ELEMENTS(bushes); i++) tree(bushes[i][0], bushes[i][1], bushes[i][2], bushes[i][3], 230 + i * 3);
+    for (guint i = 0; i < G_N_ELEMENTS(bushes); i++) tree(bushes[i][0], bushes[i][1], bushes[i][2], bushes[i][3], 230 + i * 3, LEAF);
 
     // our side: grassy corners, then dark firs
     for (double x = 0; x < W; x += .5) {
@@ -837,6 +838,128 @@ static void build_valley(void) {
     static const double firs[][3] = { { 9, 178, 53 }, { 27, 178, 34 }, { 40, 180, 15 }, { 222, 178, 46 }, { 206, 179, 30 }, { 194, 181, 13 } };
     for (guint i = 0; i < G_N_ELEMENTS(firs); i++) fir(firs[i][0], firs[i][1], firs[i][2], FRONT, 0);
     for (double x = 0; x < W; x += .5) for (double y = half(179.5 - 3 * smooth((60 - x) / 60) - 3 * smooth((x - 175) / 55) + noise(x / 2, 97) * 1.5); y < SCENE; y += .5) put(x, y, FRONT, 0);
+}
+
+// ---------- drawing Mount Fuji ----------
+#define BAY 139 // the far shore of the lake
+static const guint32 reds[SCENES][3] = { // painted wood
+    [DAWN] = { 0x6a2a48, 0xc8505a, 0xf59a80 }, [MORNING] = { 0x6a2c34, 0xc2563e, 0xf2a070 }, [NOON] = { 0x6e2430, 0xcc4034, 0xf58a62 },
+    [GOLDEN] = { 0x5e2620, 0xc2502c, 0xf29a50 }, [DUSK] = { 0x3c1018, 0x9c2c1e, 0xe8642c }, [NIGHT] = { 0x1c1228, 0x4c2438, 0x8a4650 },
+    [STORM] = { 0x2a1c26, 0x64343a, 0x965450 }, [RAIN] = { 0x48303a, 0x944844, 0xc47a6c }, [GRAY] = { 0x58323a, 0xb04c44, 0xdc8a76 },
+    [FOG] = { 0x7c6a6c, 0xac827c, 0xccaaa0 }, [SNOW] = { 0x50344e, 0xb0505a, 0xe49a94 },
+};
+static const guint32 blooms[SCENES][3] = { // cherry blossom
+    [DAWN] = { 0xa85878, 0xee94a4, 0xffd6cc }, [MORNING] = { 0x9c5a72, 0xe8a0a8, 0xfde0d0 }, [NOON] = { 0xb0567e, 0xf29cba, 0xffe0ea },
+    [GOLDEN] = { 0x95505a, 0xe89c90, 0xffdcb0 }, [DUSK] = { 0x6a2030, 0xcc5a48, 0xf8a068 }, [NIGHT] = { 0x2a2448, 0x5a4a78, 0x9884ac },
+    [STORM] = { 0x3c3444, 0x74627a, 0xaa94a4 }, [RAIN] = { 0x6e5668, 0xb08a9c, 0xdcbcc6 }, [GRAY] = { 0x80566e, 0xd094aa, 0xf2ccd6 },
+    [FOG] = { 0x94888e, 0xbcaab0, 0xd8cacc }, [SNOW] = { 0x7e86a8, 0xc8cede, 0xffffff },
+};
+static void limb(double x0, double y0, double x1, double y1, double w0, double w1, double sag) { // a crooked branch
+    double len = hypot(x1 - x0, y1 - y0);
+    for (double u = 0; u <= 1; u += .25 / len) {
+        double x = mix(x0, x1, u) + (noise(u * len / 7, x0 + y1) - .5) * 4 * sin(u * G_PI), y = mix(y0, y1, u) + sag * sin(u * G_PI) + (noise(u * len / 6, y0 + x1) - .5) * 3 * sin(u * G_PI), w = mix(w0, w1, u);
+        for (double i = -w / 2; i <= w / 2; i += .5) {
+            gboolean steep = fabs(y1 - y0) > fabs(x1 - x0);
+            put(x + (steep ? i : 0), y + (steep ? 0 : i), ROCK, i < -w / 4 && w > 1 ? .62 : .16 + (noise(x * 1.5, y / 2) - .5) * .25);
+        }
+    }
+}
+static void eave(double c, double w, double y0, double h) { // a tiled roof that sweeps up at the corners
+    for (double x = half(c - w); x <= c + w; x += .5) {
+        double u = fabs(x - c) / w, lift = 2.6 * pow(u, 4), top = y0 + (u < .3 ? 0 : h * pow((u - .3) / .7, .62)) - lift, foot = y0 + h + .8 - lift;
+        for (double y = half(top); y < foot; y += .5)
+            put(x, y, ROOF, y < half(top) + .5 ? .95 - u * .2 : y >= foot - .5 ? .02 : y >= foot - 1 ? .6 : (x < c ? .62 : .4) - (fmod(fabs(x - c), 2) < .5 ? .26 : 0));
+        if (u < .93) { put(x, foot, RED, fmod(fabs(x - c), 1.5) < .5 ? .5 : .05); put(x, foot + .5, RED, .04); }
+    }
+}
+static void storey(double c, double w, double y0, double y1) { // red posts, pale panels, lit windows
+    EACH(half(c - w), c + w, y0, y1) {
+        double at = x - c + w, bay = fmod(at, w / 2.5), u = at / (2 * w);
+        if (bay < 1 || y > y1 - 1 || y < y0 + 1) put(x, y, RED, (bay < .5 ? .85 : .6) - u * .3);
+        else if (bay > w / 2.5 - 2.6 && y > y0 + 1.5 && y < y1 - 1.5) put(x, y, WINDOW, hash((int)(at / (w / 2.5)), (int)y0) * .8);
+        else put(x, y, RED, .34 - u * .15 + (noise(x, y) - .5) * .1);
+    }
+    for (double x = half(c - w - 1); x < c + w + 1; x += .5) { put(x, y1 - 1.5, RED, 1 - .4 * (x > c)); put(x, y1 - 1, RED, .12); } // balcony rail
+}
+static void build_fuji(void) {
+    // the mountain: concave slopes, a notched crater, snow that runs down the gullies
+    for (double x = 0; x < W; x += .5) for (double y = 122; y < BAY; y += .5) put(x, y, FAR, .6);
+    for (double x = 20; x < 226; x += .5) {
+        double d = fabs(x - 118), top = 77 + (d < 6 ? 1.2 * (noise(x / 1.5, 3) - .3) * 2 : 49 * (1 - exp(-(d - 6) / 47)) * 1.12) + (noise(x / 2.5, 13) - .5) * MIN(d / 12, 2.2);
+        for (double y = half(top); y < 130; y += .5) {
+            double fall = (x - 118) / (y - 62), rib = noise(fall * 11 + 40, y / 40), fine = noise(fall * 34 + 90, y / 11), left = x < 118 - (y - 77) * .12 + (rib - .5) * 12;
+            double t = (left ? .72 : .4) + (rib - .5) * .7 + (fine - .5) * .4;
+            double line = 99 + (noise(fall * 9 + 7, 5) - .5) * 26 + (noise(fall * 26 + 7, 6) - .5) * 12 + d * .05;
+            if (y < line) put(x, y, CAP, t + .12);
+            else put(x, y, FAR, .1 + t * .42 + smooth((y - 108) / 22) * .3);
+        }
+    }
+    // foothills and the trees on the far shore
+    for (double x = 0; x < W; x += .5) {
+        double hill = 121 - 7 * smooth((60 - x) / 60) - 8 * smooth((x - 150) / 70) + (noise(x / 16, 31) - .5) * 5 + (noise(x / 1.5, 32) - .5) * 1.4;
+        for (double y = half(hill); y < BAY; y += .5) put(x, y, bayer(floor(x * 2), floor(y * 2)) < .42 - (y - hill) * .02 ? FAR : MEADOW, .3 + (noise(x / 5, y / 2) - .5) * .5);
+    }
+    for (int i = 0; i < 54; i++) { double x = i * 4.3 + hash(i, 41) * 3; tree(x, 134 + hash(i, 42) * 2, 3.5 + hash(i, 43) * 2.5, 3 + hash(i, 44) * 1.6, 800 + i, MEADOW); }
+    static const double pink[] = { 74, 81, 88, 105, 124, 131, 137, 143 };
+    for (guint i = 0; i < G_N_ELEMENTS(pink); i++) tree(pink[i], 135.5, 3.6, 2.6, 860 + i, BLOOM);
+    for (double x = 0; x < W; x += .5) { put(x, BAY - 1, LEAF, .1); put(x, BAY - .5, ROCK, .05); }
+    box(0, W, BAY, SCENE, LAKE, 0);
+
+    // the banks on both sides
+    for (int i = 0; i < 5; i++) fir(2 + i * 5.5, 142, 19 + hash(i, 51) * 9, HILL, .2 + hash(i, 52) * .25);
+    for (int i = 0; i < 5; i++) fir(209 + i * 5.2, 142, 22 + hash(i, 53) * 11, HILL, .2 + hash(i, 54) * .25);
+    for (double x = 0; x < W; x += .5) {
+        double l = 72 - x, r = x - 170, in = MAX(l, r);
+        if (in < 0) continue;
+        double top = 147 - 5.5 * smooth(in / 26) + (noise(x / 3, 55) - .5) * 1.5, foot = 148 + 4 * smooth(in / 22) + (noise(x / 2.5, 56) - .5) * 1.6;
+        for (double y = half(top); y < foot; y += .5) put(x, y, y > foot - 1.5 ? ROCK : GRASS, y > foot - 1.5 ? .15 : .8 - (y - top) * .09 + (noise(x / 1.6, y / .8) - .5) * .6);
+    }
+
+    // a thatched hut and a small pine
+    for (double y = 121; y < 134; y += .5) {
+        double k = (y - 121) / 13, a = 32 - 10 * pow(k, 1.3), b = 45 + 10 * pow(k, 1.3);
+        for (double x = half(a); x < b; x += .5) put(x, y, SAND, y < 122 ? .1 : y > 132.5 ? .05 : (x < 38 + k * 2 ? .62 : .4) + (noise(x / .8, y / 4) - .5) * .5);
+    }
+    EACH(25, 52, 134, 145) {
+        double post = fmod(x - 25, 6.5);
+        put(x, y, post < 1 || y < 135 || y > 143.5 ? SAND : post > 2 && post < 5.5 && y > 136 && y < 141.5 ? WINDOW : SAND, post < 1 ? .55 : post > 2 && post < 5.5 && y > 136 && y < 141.5 ? (fmod(post, 1.5) < .5 ? .75 : .3) : y < 135 ? .02 : .24);
+    }
+    limb(61, 146, 60, 121, 2, 1, 0); limb(60, 134, 68, 129, 1.2, .6, 0); limb(60, 131, 53, 127, 1.2, .6, 0);
+    tree(60, 119, 7.5, 3, 900, GRASS); tree(68, 127, 5.5, 2.3, 901, GRASS); tree(53, 125.5, 5, 2.2, 902, GRASS);
+
+    // pagoda, from the bottom roof up so that each one overlaps the storey below
+    tree(178, 139, 7.5, 6.5, 910, BLOOM); tree(222, 134, 11, 10, 911, BLOOM);
+    EACH(184, 213, 142, 147) put(x, y, STONE, y < 142.5 ? 1 : y < 143 ? .3 : .6 - (x - 184) * .01 + masonry(x, y));
+    for (int i = 3; i >= 0; i--) {
+        double y0 = 94 + i * 12, w = 15.5 + i * 1.3;
+        storey(198.5, 9 + i * .8, y0 + 5.5, i == 3 ? 142.5 : y0 + 13);
+        eave(198.5, w, y0, 6);
+    }
+    for (double y = 73; y < 95; y += .5) { double w = y < 76 ? .5 : fmod(y, 2) < 1 && y < 91 ? 1.2 + (y - 76) * .06 : y > 91 ? 2 : .5; for (double x = half(198.5 - w); x < 198.5 + w; x += .5) put(x, y, ROOF, x < 198.5 ? .7 : .15); }
+
+    // the gate in the water
+    for (int side = -1; side <= 1; side += 2) {
+        double c = 158.5 + side * 9;
+        for (int k = -1; k <= 1; k += 2) box(half(c + k * 4.5 - .75), half(c + k * 4.5 + .75), 139, 152, RED, k < 0 ? .5 : .22);
+        for (double x = c - 6; x < c + 6; x += .5) for (int j = 0; j < 2; j++) { put(x, 141 + j * 5, RED, .8); put(x, 141.5 + j * 5, RED, .2); }
+        for (double y = 124; y < 153; y += .5) for (double i = -1.5; i < 1.5; i += .5) put(c + i + side * (y - 124) * .03, y, RED, i < -.5 ? .95 : i < .5 ? .55 : .15);
+    }
+    EACH(145.5, 172, 130, 132) put(x, y, RED, y < 130.5 ? .95 : y < 131.5 ? .5 : .06);
+    box(157.5, 160, 126, 130, RED, .3);
+    for (double x = 141.5; x < 176; x += .5) { double lift = 3 * pow(fabs(x - 158.5) / 17, 3); for (double y = 0; y < 4; y += .5) put(x, 122.5 - lift + y, y < 1.5 ? ROOF : RED, y < .5 ? .7 : y < 1.5 ? .15 : y < 2 ? 1 : y < 3 ? .5 : .06); }
+
+    // the old pine on our left
+    limb(13, 149, 18, 112, 5.5, 4, 0); limb(18, 114, 27, 76, 4, 1.8, 0);
+    limb(22, 100, 46, 97, 2.2, 1, -2); limb(20, 106, 3, 96, 2, 1, 0); limb(25, 86, 44, 80, 1.8, .8, 0); limb(24, 90, 9, 83, 1.8, .8, 0); limb(18, 114, 34, 112, 1.6, .7, 0);
+    tree(27, 70, 17, 6.5, 920, GRASS); tree(44, 78, 11, 4.4, 921, GRASS); tree(9, 81, 12, 5, 922, GRASS); tree(46, 95, 14, 5, 923, GRASS); tree(4, 94, 10, 5, 924, GRASS); tree(35, 110, 8, 3.4, 925, GRASS);
+    for (int i = 0; i < 40; i++) { double x = i * 1.6; tree(x, 150 + hash(i, 57) * 1.5, 2, 1.3, 940 + i, GRASS); }
+
+    // blossom close by, and the edge we stand on
+    for (double x = 0; x < W; x += .5) for (double y = half(180 - 12 * smooth((44 - x) / 44) - 2 * smooth((x - 200) / 30) + noise(x / 2, 97)); y < SCENE; y += .5) put(x, y, FRONT, 0);
+    limb(-2, 176, 34, 163, 2.2, .8, -2); limb(6, 172, 24, 154, 1.6, .7, 0); limb(20, 171, 52, 173, 1.6, .7, 0); limb(-1, 164, 12, 152, 1.6, .7, 0);
+    static const double sprays[][3] = { { 3, 156, 7 }, { 13, 153, 5.5 }, { 24, 154, 4.5 }, { 8, 166, 9 }, { 20, 163, 6 }, { 32, 162, 5.5 }, { 27, 171, 7 }, { 41, 172, 6.5 }, { 52, 173, 5 }, { 60, 176, 3.5 }, { 13, 176, 9 }, { 36, 179, 7 } };
+    for (guint i = 0; i < G_N_ELEMENTS(sprays); i++) tree(sprays[i][0], sprays[i][1], sprays[i][2], sprays[i][2] * .72, 960 + i, BLOOM);
+    for (int i = 0; i < 90; i++) { double a = hash(i, 71), x = a * 66, y = 183 - 34 * (1 - a) * hash(i, 72) - 6; if (mat_at(x, y) == LAKE) { put(x, y, BLOOM, .8); if (i % 2) put(x + .5, y, BLOOM, .5); } } // loose petals
 }
 
 // Colors for the coast: basalt, whitewash and red paint, everything a little greyer than at the castle.
@@ -852,8 +975,8 @@ static void set_scene(void) {
     is = conf.scene;
     memcpy(colors, colors0, sizeof colors0); memcpy(paints, paints0, sizeof paints0);
     memset(mat, AIR, sizeof mat); memset(tone, 0, sizeof tone);
-    horizon = conf.scene == CASTLE ? 143 : conf.scene == VALLEY ? 133 : SEA;
-    shore = conf.scene == CASTLE ? SHORE : conf.scene == VALLEY ? POOL : SEA;
+    horizon = conf.scene == CASTLE ? 143 : conf.scene == VALLEY ? 133 : conf.scene == FUJI ? BAY : SEA;
+    shore = conf.scene == CASTLE ? SHORE : conf.scene == VALLEY ? POOL : conf.scene == FUJI ? BAY : SEA;
     if (conf.scene == COAST) for (int i = 0; i < SCENES; i++) {
         Paints *p = &paints[i];
         for (int k = 0; k < 3; k++) {
@@ -868,7 +991,7 @@ static void set_scene(void) {
         colors[i].ink[0] = grey(colors[i].ink[0], .2);
     }
     if (conf.scene == VALLEY) for (int i = 0; i < SCENES; i++) if (i != NIGHT && i != SNOW) for (int k = 0; k < 3; k++) paints[i].roof[k] = blend(paints[i].roof[k], leaves[i][k], .22); // slate gone a little green
-    if (conf.scene == CASTLE) build_castle(); else if (conf.scene == VALLEY) build_valley(); else build_coast();
+    if (conf.scene == CASTLE) build_castle(); else if (conf.scene == VALLEY) build_valley(); else if (conf.scene == FUJI) build_fuji(); else build_coast();
     for (int i = 0; i < SCENES; i++) paint_scene(i);
     drawn++; forecast++;
 }
@@ -879,7 +1002,8 @@ static void paint_scene(int s) {
     for (int k = 0; k < 3; k++) sand[k] = blend(p->stone[k], p->rock[k], .45);
     guint32 cliff[3], meadow[3], fall[3] = { blend(p->lake[0], p->lake[1], .55), blend(p->lake[1], foam_color(s), .3), blend(p->lake[1], foam_color(s), .85) };
     for (int k = 0; k < 3; k++) { cliff[k] = blend(p->rock[k], p->far[k], .5); meadow[k] = blend(leaves[s][k], p->far[k], .5); }
-    const guint32 *pairs[] = { [STONE] = p->stone, [ROOF] = p->roof, [ROCK] = p->rock, [GRASS] = p->grass, [FAR] = p->far, [HILL] = p->wood, [WOOD] = p->wood, [SAND] = sand, [CLIFF] = cliff, [MEADOW] = meadow, [LEAF] = leaves[s], [FALL] = fall };
+    guint32 cap[3] = { blend(p->far[1], foam_color(s), .3), blend(p->far[2], foam_color(s), .62), blend(p->far[2], foam_color(s), .95) };
+    const guint32 *pairs[] = { [STONE] = p->stone, [ROOF] = p->roof, [ROCK] = p->rock, [GRASS] = p->grass, [FAR] = p->far, [HILL] = p->wood, [WOOD] = p->wood, [SAND] = sand, [CLIFF] = cliff, [MEADOW] = meadow, [LEAF] = leaves[s], [FALL] = fall, [RED] = reds[s], [BLOOM] = blooms[s], [CAP] = cap };
     int above[FW] = { 0 }; // the last row over each column that is not water
     for (int j = 0; j < FS; j++) for (int i = 0; i < FW; i++) {
         int m = mat[j][i];
@@ -897,6 +1021,14 @@ static void paint_scene(int s) {
                 art[s][j][i] = c;
                 continue;
             }
+            if (conf.scene == FUJI) { // a calm lake: everything stands on its own reflection
+                double d = y - BAY, n = noise(x / (7 + d * .2), y / (.8 + d * .012)) * .6 + noise(x / 3.5, y / .7 + 9) * .4;
+                c = blend(p->lake[0], p->lake[1], floor(CLAMP(.86 - d / 52 + (n - .5) * .9, 0, .99) * 6 + grain * .8) / 6);
+                int from = above[i] - 1 - (j - above[i]) * 1.55;
+                if (from > 0 && mat[from][i] != AIR && mat[from][i] != LAKE && n < .64) c = blend(c, art[s][from][i], mat[from][i] == CAP ? .7 : .5);
+                art[s][j][i] = c;
+                continue;
+            }
             int from = MAX(shore * 4 - 1 - j - (int)((y - shore) * 3.2), 120);
             double n = noise(x / 14, y / 1.1) * .62 + noise(x / 4.5, y / .8 + 9) * .38, base = (n > .6 ? .75 : n > .54 ? .55 : n > .46 ? .34 : .08) + .12 * (1 - (y - horizon) / 38);
             c = blend(p->lake[0], p->lake[1], floor(CLAMP(base, 0, .99) * 6 + grain * .8) / 6);
@@ -907,12 +1039,12 @@ static void paint_scene(int s) {
             if (s == SNOW && m == ROOF) t = t * .8 + .45;
             if (s == SNOW && m == ROCK) t = t > .42 ? t + .35 : t * .8;
             t = CLAMP(floor(t * 10 + grain * .7) / 10, 0, 1);
-            if (s == SNOW && m == CLIFF) t = t > .5 ? t + .2 : t * .9;
+            if (s == SNOW && m == CLIFF) t = t > .5 ? MIN(t + .2, 1) : t * .9;
             if (s == SNOW && m == SAND) t = t * .5 + .5;
             c = t < .5 ? blend(pairs[m][0], pairs[m][1], t * 2) : blend(pairs[m][1], pairs[m][2], t * 2 - 1);
         }
         if (m != LAKE) above[i] = j;
-        double low = exp(-pow((y - (conf.scene == COAST ? 126 : conf.scene == VALLEY ? 139 : 151)) / 7, 2)) * (.55 + fbm(x / 24, y / 4) * .8);
+        double low = exp(-pow((y - (conf.scene == COAST ? 126 : conf.scene == VALLEY ? 139 : conf.scene == FUJI ? 135 : 151)) / 7, 2)) * (.55 + fbm(x / 24, y / 4) * .8);
         if (s == DAWN && m != FRONT && m != AIR && low > .08) c = blend(c, colors[s].sky[7], MIN(.8, floor(low * 8 + grain * .8) / 10)); // mist
         art[s][j][i] = c;
     }
@@ -1100,8 +1232,11 @@ static void look_at(double t) {
     double k = CLAMP((t - sunrise) / MAX(sunset - sunrise, 1), -.15, 1.15);
     now.sx = 28 + 92 * sin(k * G_PI / 2); now.sy = conf.scene == CASTLE ? 101 - 66 * sin(k * G_PI) : 119 - 84 * sin(k * G_PI);
     if (conf.scene == VALLEY) { now.sx = 126 + 20 * k - 46 * sin(k * G_PI); now.sy = 97 - 61 * sin(k * G_PI); } // rises and sets in the gap between the mountains
+    if (conf.scene == FUJI) { now.sx = 66 + 94 * k - 22 * sin(k * G_PI); now.sy = 101 - 63 * sin(k * G_PI); }
     double dark = MAX(24 - (sunset - sunrise), 1), mk = CLAMP((t > sunset ? t - sunset : t + 24 - sunset) / dark, 0, 1);
     now.mx = 30 + mk * 90; now.my = 74 - 24 * sin(mk * G_PI);
+    if (conf.scene == VALLEY) { now.mx += 20; now.my -= 20; } // clear of the peaks
+    if (conf.scene == FUJI) now.mx += 14;
     for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { grain4[y][x] = bayer(x, y); now.pick[y][x] = now.f > 0 && bayer(x + 1, y + 2) < now.f; }
 }
 static gboolean lamp(int x, int y) { return mat[y][x] == WINDOW && tone[y][x] < .6; }
@@ -1355,6 +1490,17 @@ static void render_lake(guint32 *out, double clock) {
     }
 }
 
+static void render_petals(double clock) { // blown off the trees, only low over the lake
+    double wet = MAX(now.m.rain, now.m.snow);
+    for (int i = 0; i < 16 * (1 - wet); i++) {
+        double p = hash(i, 601) + clock * (.045 + hash(i, 602) * .04), q = fmod(p, 1);
+        int x = (hash(i, (int)p + 603) * 150 - 20 + q * 80 + sin(clock * 1.3 + i) * 3) * 2, y = (118 + q * 62 + sin(clock * 1.9 + i * 2) * 1.5) * 2;
+        guint32 c = blooms[now.s[0]][2];
+        if (now.dim[0]) c = dim(c);
+        fleck(x, y, c, .9); fleck(x + 1, y, c, .7); if (sin(clock * 3 + i) > 0) fleck(x, y + 1, c, .6);
+    }
+}
+
 static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `out` still holds the last picture; marks the rows that are new
     static char key[128];
     static short skyline[FW];
@@ -1372,6 +1518,7 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
     canvas = out;
     render_lake(out, clock);
     if (conf.scene == VALLEY) { render_falls(out, clock); render_spray(clock); }
+    if (conf.scene == FUJI) render_petals(clock);
 
     if (now.s[0] == NIGHT || now.s[1] == NIGHT) { // stars twinkle slowly, each in its own time
         static struct { short x, y; float size, beat; } stars[700];
@@ -1438,12 +1585,12 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
         for (int i = 0, n = m->rain * 90; i < n; i++) { // splashes along roofs and walls
             double p = hash(i, 12) + clock * 2.6;
             int x = 40 + hash(i, (int)p + 21) * (FW - 80), y = skyline[x], r = fmod(p, 1) * 3;
-            if (mat[y][x] == FAR || mat[y][x] == HILL || mat[y][x] == LAKE || mat[y][x] == CLIFF || mat[y][x] == MEADOW || mat[y][x] == FALL || fmod(p, 1) > .7) continue;
+            if (mat[y][x] == FAR || mat[y][x] == HILL || mat[y][x] == LAKE || mat[y][x] == CLIFF || mat[y][x] == MEADOW || mat[y][x] == FALL || mat[y][x] == CAP || fmod(p, 1) > .7) continue;
             fleck(x - r, y - 1 - (r == 1), 0xe6eef0, .6 * dimmer); fleck(x + r, y - 1 - (r == 1), 0xe6eef0, .6 * dimmer);
         }
         for (int i = 0, n = 6 + m->rain * 44; i < n; i++) { // rings on the lake
             double p = hash(i, 6) + clock * .9, q = fmod(p, 1), r = 2 + q * 11;
-            int cx = hash(i, (int)p + 50) * FW, cy = (conf.scene == COAST ? 262 : conf.scene == VALLEY ? 334 : 322) + hash(i, (int)p + 80) * (conf.scene == COAST ? 62 : conf.scene == VALLEY ? 26 : 34);
+            int cx = hash(i, (int)p + 50) * FW, cy = (conf.scene == COAST ? 262 : conf.scene == VALLEY ? 334 : conf.scene == FUJI ? 288 : 322) + hash(i, (int)p + 80) * (conf.scene == COAST ? 62 : conf.scene == VALLEY ? 26 : conf.scene == FUJI ? 68 : 34);
             for (int j = 0; j < 44; j++) {
                 int x = cx + r * cos(j * .1428), y = cy + r * .32 * sin(j * .1428);
                 if (water(x, y)) fleck(x, y, 0xcfdde0, (1 - q) * .75 * dimmer);
@@ -2256,7 +2403,7 @@ int main(int argc, char **argv) {
     build_digits();
     if ((argc == 5 || argc == 6) && !strcmp(argv[1], "--preview")) { conf.scene = scene_named(argc == 6 ? argv[5] : NULL); set_scene(); return preview(argv[2], g_ascii_strtod(argv[3], NULL), atoi(argv[4])); }
     if (argc == 3 && !strcmp(argv[1], "--place")) { if (choose_place(argv[2])) return 1; }
-    else if (argc > 1) { g_printerr("usage: pixel-weather [--place CITY] [--preview FILE HOUR WMO_CODE [coast|castle|valley]]\n"); return 2; }
+    else if (argc > 1) { g_printerr("usage: pixel-weather [--place CITY] [--preview FILE HOUR WMO_CODE [coast|castle|valley|fuji]]\n"); return 2; }
     g_setenv("GSK_RENDERER", "cairo", FALSE); // a small 2D picture: no need to keep a GPU context around
     // Wayland without layer-shell (GNOME) cannot pin windows to the desktop, but XWayland can
     if (g_getenv("WAYLAND_DISPLAY") && g_getenv("DISPLAY") && !g_getenv("GDK_BACKEND")) {
