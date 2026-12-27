@@ -1,5 +1,5 @@
 // Pixel-art weather widget for the Linux desktop.
-// There are no image files. At start the scene, a coast, a castle on a lake, a valley of waterfalls or Mount Fuji, is drawn as materials with a brightness, then painted
+// There are no image files. At start the scene, a coast, a castle on a lake, a valley of waterfalls, Mount Fuji or Paris, is drawn as materials with a brightness, then painted
 // once for each of nine kinds of light. Every frame adds what moves: sky, sun, clouds, ripples, rain, digits, chart.
 // Wayland with layer-shell: sits on the desktop layer. X11, or Wayland without layer-shell: a window kept below others.
 #include <gdk/wayland/gdkwayland.h>
@@ -35,8 +35,8 @@ typedef struct { double temp; int code; } Hour;
 typedef struct { double rain, snow, storm, fog, cover, night; } Mood;
 
 static struct { char *name, *corner; double lat, lon; int margin, pixel, size, x, y; int scene; gboolean set, placed, fahrenheit, clock24; } conf;
-enum { COAST, CASTLE, VALLEY, FUJI };
-static const char *scenes[] = { "coast", "castle", "valley", "fuji" };
+enum { COAST, CASTLE, VALLEY, FUJI, PARIS };
+static const char *scenes[] = { "coast", "castle", "valley", "fuji", "paris" };
 static int scene_named(const char *s) { for (guint i = 0; s && i < G_N_ELEMENTS(scenes); i++) if (!strcmp(s, scenes[i])) return i; return COAST; }
 static Hour hours[24];
 static double sunrise = 6.5, sunset = 18;
@@ -174,7 +174,7 @@ static guint32 dim(guint32 c) { // moonless blue
 }
 
 // ---------- drawing the castle ----------
-enum { AIR, STONE, ROOF, ROCK, GRASS, WINDOW, FAR, HILL, WOOD, LAKE, FRONT, SAND, CLIFF, MEADOW, LEAF, FALL, RED, BLOOM, CAP };
+enum { AIR, STONE, ROOF, ROCK, GRASS, WINDOW, FAR, HILL, WOOD, LAKE, FRONT, SAND, CLIFF, MEADOW, LEAF, FALL, RED, BLOOM, CAP, IRON };
 #define SHORE 158 // where the rock meets the lake
 
 typedef struct { guint32 stone[3], roof[3], rock[3], grass[3], far[3], wood[3], lake[2], glint; double lit; } Paints; // dark, middle, light
@@ -962,6 +962,138 @@ static void build_fuji(void) {
     for (int i = 0; i < 90; i++) { double a = hash(i, 71), x = a * 66, y = 183 - 34 * (1 - a) * hash(i, 72) - 6; if (mat_at(x, y) == LAKE) { put(x, y, BLOOM, .8); if (i % 2) put(x + .5, y, BLOOM, .5); } } // loose petals
 }
 
+// ---------- drawing Paris ----------
+#define SEINE 142 // the river's far end, seen through the bridge
+static const guint32 irons[SCENES][3] = { // the tower; floodlit at night
+    [DAWN] = { 0x5e3c50, 0xa86a68, 0xe8a886 }, [MORNING] = { 0x4e4038, 0x9a7654, 0xdcb27c }, [NOON] = { 0x54403a, 0x9a7058, 0xdcb088 },
+    [GOLDEN] = { 0x4a3428, 0x9c6c3c, 0xe8b460 }, [DUSK] = { 0x34161c, 0x7c3826, 0xd87a38 }, [NIGHT] = { 0x7a4414, 0xe09a30, 0xffe48c },
+    [STORM] = { 0x1a222a, 0x3e464c, 0x70787a }, [RAIN] = { 0x2e383e, 0x5c6466, 0x98a09c }, [GRAY] = { 0x40444a, 0x7c7672, 0xb8aea0 },
+    [FOG] = { 0x7c8686, 0x98a2a0, 0xb8c0ba }, [SNOW] = { 0x3c4660, 0x76829c, 0xc6d0dc },
+};
+static const double lamps[][3] = { { 42, 135, 172 }, { 58, 134, 160 }, { 72, 132, 146 }, { 111, 129, 138 }, { 132, 128.5, 138 }, { 153, 129, 138 }, { 190, 131, 140 }, { 214, 137, 144 }, { 227, 138, 146 } }; // x, light, foot
+static double lerp(double x, double x0, double x1, double a, double b) { return mix(a, b, (x - x0) / (x1 - x0)); }
+
+// A street front in perspective: slate mansard with dormers, a cornice, floors of tall windows, two of them with balconies.
+static void front(double x0, double x1, double roof0, double roof1, double top0, double top1, double base, int floors, double step, double light) {
+    for (double x = x0; x < x1; x += .5) {
+        double roof = lerp(x, x0, x1, roof0, roof1), top = lerp(x, x0, x1, top0, top1), at = (x - x0) / step, u = at - floor(at);
+        int col = floor(at);
+        for (double y = half(roof); y < base; y += .5) {
+            if (y < top) {
+                double k = (y - roof) / (top - roof);
+                gboolean dormer = k > .3 && k < .92 && u > .22 && u < .78;
+                if (dormer) put(x, y, u > .36 && u < .66 && k > .42 ? WINDOW : STONE, u > .36 && u < .66 && k > .42 ? hash(col + x0, 7) : k < .42 ? 1 : light);
+                else put(x, y, ROOF, k < .06 ? .9 : light - .12 - k * .2 + (noise(x, y * 1.5) - .5) * .2);
+                continue;
+            }
+            double v = (y - top) / (base - top) * floors, f = v - floor(v);
+            int row = floor(v);
+            double lamp = hash(col * 7 + x0, row + 31), t = light + (noise(x / 2, y / 2 + x0) - .5) * .12;
+            if (y < top + 1) put(x, y, STONE, 1);
+            else if (y < top + 2) put(x, y, STONE, .12);
+            else if (row == floors - 1) { // shops
+                if (f < .12) put(x, y, STONE, .95); else if (u > .15 && u < .85 && f > .28) put(x, y, f < .42 ? RED : WINDOW, f < .42 ? .3 : lamp * .6); else put(x, y, STONE, t - .15);
+            } else if ((row == 0 || row == 3) && f > .74) put(x, y, f < .8 || fmod(x, 1) < .5 ? ROOF : STONE, f < .8 ? .02 : fmod(x, 1) < .5 ? .1 : t - .2); // balcony
+            else if (f < .1) put(x, y, STONE, .95);
+            else if (f < .18) put(x, y, STONE, t - .22);
+            else if (u > .3 && u < .7 && f > .28) put(x, y, WINDOW, lamp);
+            else if (u > .2 && u < .8 && f > .22) put(x, y, STONE, u < .5 ? 1 : .3);
+            else put(x, y, STONE, t);
+        }
+    }
+}
+static void chimney(double x0, double x1, double top, double base) {
+    EACH(x0, x1, top, base) put(x, y, STONE, y < top + 1 ? 1 : (x < x1 - 1 ? .6 : .2) + masonry(x, y));
+    for (double x = x0 + .5; x < x1 - .5; x += 1.5) { box(x, x + .5, top - 2, top, RED, .5); box(x + .5, x + 1, top - 2, top, RED, .15); }
+}
+static double iron_width(double y) { return y < 40 ? 1.6 : y < 94 ? 2.2 + 6 * pow((y - 40) / 54, 1.5) : y < 115 ? 9 + 7.2 * pow((y - 94) / 21, 1.15) : 16.4 + 8 * pow((y - 115) / 17, 1.1); }
+static void build_tower(double c) {
+    for (double y = 40; y < 133; y += .5) {
+        double w = iron_width(y), in = y < 74 ? 0 : y < 94 ? (y - 74) * .11 : y < 98 ? 0 : y < 115 ? 2.6 + (y - 98) * .32 : y < 118.5 ? 0 : 13.5 * sqrt(MAX(0, 1 - pow((133 - y) / 14, 2))); // the opening between the legs
+        for (double x = half(c - w); x < c + w; x += .5) {
+            double d = fabs(x + .25 - c), side = x < c ? 1 : 0, cell = y < 74 ? 3 : 4;
+            if (d < in) { if (y > 118 && d > in - 1.2) put(x, y, IRON, .85 - .4 * !side); continue; }
+            gboolean rail = d > w - 1 || d < in + .7 || (y < 74 && d < .4), brace = fmod(x - c + y + 400, cell) < .5 || fmod(y - (x - c) + 400, cell) < .5 || fmod(y, cell * 1.5) < .5;
+            if (rail) put(x, y, IRON, side ? .92 : .5);
+            else if (brace) put(x, y, IRON, (side ? .66 : .4) + speck(x, y) * .2);
+            else if (y < 62) put(x, y, IRON, .14 + speck(x, y) * .1);
+        }
+    }
+    static const double decks[][3] = { { 93, 97, 10.5 }, { 114, 118.5, 18.5 }, { 38, 41, 3.4 } };
+    for (int i = 0; i < 3; i++) EACH(c - decks[i][2], c + decks[i][2], decks[i][0], decks[i][1]) put(x, y, IRON, y < decks[i][0] + .5 ? 1 : y >= decks[i][1] - .5 ? .05 : fmod(y, 2) < 1 && fmod(x, 1.5) < .5 ? .2 : .72 - (x - c) * .015);
+    box(c - 2, c + 2, 34, 38, IRON, .55); box(c - 2, c - 1, 34, 38, IRON, .95); box(c - 1, c + 1, 31.5, 34, IRON, .7);
+    box(c - .5, c + .5, 25, 31.5, IRON, .6); box(c, c + .5, 21.5, 25, IRON, .4);
+}
+static double quay(double y) { return y < 153 ? 0 : y < 160 ? 83 + sin((y - 153) / 7 * G_PI / 2) * 2 : 85 - pow((y - 160) / 21, 1.1) * 31; } // where the near quay ends
+static void build_paris(void) {
+    for (double x = 0; x < W; x += .5) for (double y = 125; y < SEINE; y += .5) put(x, y, FAR, .95);
+    for (int i = 0; i < 26; i++) { // roofs of the city behind
+        double x0 = 48 + i * 5.4, tall = 8 * hash(i, 11) + (x0 > 140 ? 7 : 0) - fabs(x0 - 165) * .04, top = 125 - tall;
+        EACH(x0, x0 + 6, half(top), 134) put(x, y, FAR, y < top + 2 ? .22 : fmod(x, 1.5) < .5 && fmod(y, 2.5) < 1 ? .3 : .72 + hash(i, 12) * .2);
+        box(x0 + 1, x0 + 2.5, half(top) - 1.5, half(top), FAR, .35);
+    }
+    build_tower(115);
+    for (int i = 0; i < 24; i++) tree(66 + i * 5.2, 133 - hash(i, 21) * 3, 5.5 + hash(i, 22) * 2, 5 + hash(i, 23) * 2.5, 400 + i, LEAF);
+    tree(170, 127, 9, 9, 430, LEAF); tree(155, 130, 7, 7, 431, LEAF);
+
+    // the two banks
+    chimney(217, 227, 81, 92); chimney(199, 206, 90, 98); chimney(184, 189, 93, 100);
+    front(213, 230.5, 88, 84, 98, 95, 144, 6, 4.4, .56);
+    front(181, 194, 98, 96, 106, 105, 141, 5, 4.4, .8); front(194, 213, 96, 97, 105, 106.5, 141, 5, 4.8, .5);
+    chimney(12, 22, 62, 74); chimney(33, 42, 72, 88);
+    front(0, 27, 68, 73, 82, 87, 148, 6, 6.8, .8); front(27, 48, 73, 86, 87, 98, 145, 6, 5.3, .5);
+    box(26.5, 27, 88, 146, STONE, 1);
+    limb(62, 146, 62, 126, 1.8, 1.2, 0); tree(62, 119, 12, 14, 440, LEAF);
+    limb(205, 146, 205, 134, 1.5, 1, 0); tree(205, 127, 8.5, 10, 441, LEAF);
+
+    // the river, then the bridge on two piers with three flat arches
+    box(60, W, SEINE, SCENE, LAKE, 0);
+    static const double arches[] = { 89, 131.5, 174 };
+    for (double x = 66; x < 204; x += .5) {
+        double deck = 136 + pow((x - 131) / 68, 2) * 1.6;
+        for (double y = half(deck); y < 156; y += .5) {
+            double q = 9, side = 0;
+            for (int i = 0; i < 3; i++) { double e = hypot((x + .25 - arches[i]) / 18, (MIN(y, 153) - 153) / 9.5); if (e < q) { q = e; side = x - arches[i]; } }
+            if (q < 1) { if (q > .86 && y < 150) put(x, y, STONE, .06); continue; } // the vault underneath
+            double deep = y - deck, t = deep < .5 ? 1 : deep < 2.5 ? (fmod(x, 1.5) < .5 ? .2 : .74) : deep < 3 ? 1 : deep < 4 ? .22 : .6 + masonry(x, y);
+            if (deep > 4 && q < 1.12) t = .92 - .25 * (side > 0);
+            if (y > 151) t -= .3;
+            put(x, y, STONE, t);
+        }
+    }
+    for (int i = 0; i < 2; i++) { double c = 110.3 + i * 42.4; EACH(c - 2.5, c + 2.5, 137, 157) put(x, y, STONE, y < 138 ? 1 : (x < c - 1 ? .9 : x < c + 1 ? .62 : .25) - (y > 153 ? .3 : 0)); }
+
+    // right bank: a wall and a strip of quay
+    for (double x = 192; x < W; x += .5) {
+        double top = 139.5 + (x - 192) * .08, foot = 150 + (x - 192) * .11;
+        for (double y = half(top); y < foot + 4; y += .5) put(x, y, y < foot ? STONE : y < foot + 2.5 ? SAND : STONE, y < top + 1 ? 1 : y < top + 1.5 ? .2 : y < foot ? .5 + masonry(x, y) : y < foot + 2.5 ? .85 : .08);
+    }
+    limb(223, 148, 223, 136, 2, 1.4, 0); tree(224, 127, 12, 13, 442, LEAF);
+
+    // near bank: the wall under the street, ivy, and the paved quay
+    for (double x = 0; x < 84; x += .5) {
+        double top = 146 - x * .1, foot = 166 - x * .155;
+        for (double y = half(top); y < foot; y += .5) put(x, y, STONE, y < top + 1 ? 1 : y < top + 2 ? .75 : y < top + 2.5 ? .15 : .5 + masonry(x, y) * 1.3 + (noise(x / 5, y / 4) - .5) * .25 - (y > foot - 2 ? .2 : 0));
+    }
+    for (double y = 153; y < SCENE; y += .5) for (double x = 0; x < quay(y) + 1; x += .5) {
+        if (y < 166 - x * .155) continue;
+        double e = quay(y) - x, slab = fmod(x + y * 1.3, 9);
+        put(x, y, SAND, e < 1.5 ? 1 : e < 2 ? .4 : (slab < .5 || fmod(y, 5) < .5 ? .55 : .8) + (noise(x / 6, y / 2) - .5) * .2);
+    }
+    for (double x = 0; x < 86; x += .5) for (double y = 180; y > 154; y -= .5) if (mat_at(x, y) == LAKE && mat_at(x, y - 3) == SAND) put(x, y, STONE, .12 + (fmod(x + y, 3) < .5 ? .15 : 0)); // the drop to the water
+    for (int i = 0; i < 9; i++) tree(30 + i * 1.9, 159 - i * 1.1 + hash(i, 24) * 3, 3.2, 3.4, 450 + i, LEAF);
+    limb(12, 174, 12, 134, 2.8, 2.2, 0); limb(12, 146, 4, 132, 1.4, .8, 0); limb(12, 144, 21, 131, 1.4, .8, 0);
+    tree(12, 123, 14, 16, 443, LEAF);
+    EACH(8, 17, 173, 175) put(x, y, GRASS, .5 + speck(x, y) * .5);
+    for (guint i = 0; i < G_N_ELEMENTS(lamps); i++) { // street lamps, smaller further off
+        double x = lamps[i][0], y = lamps[i][1], foot = lamps[i][2], big = foot - y > 20 ? 1 : .5;
+        box(x, x + big, y + 1.5, foot, ROOF, .03);
+        box(x - .5, x + big + .5, foot - big * 2, foot, ROOF, .06);
+        box(x - big, x + big * 2, y - 2 * big, y + 1.5, WINDOW, .001);
+        box(x - big, x + big * 2, y - 2 * big - .5, y - 2 * big, ROOF, .03); if (big == 1) box(x, x + 1, y - 3.5, y - 2.5, ROOF, .03);
+    }
+}
+
 // Colors for the coast: basalt, whitewash and red paint, everything a little greyer than at the castle.
 static guint32 times(guint32 a, guint32 b) { return (a >> 16 & 255) * (b >> 16 & 255) / 255 << 16 | (a >> 8 & 255) * (b >> 8 & 255) / 255 << 8 | (a & 255) * (b & 255) / 255; }
 static guint32 grey(guint32 c, double k) { guint32 v = ((c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)) / 10; return blend(c, v * 93 / 100 << 16 | v << 8 | MIN(v * 105 / 100, 255), k); }
@@ -975,8 +1107,8 @@ static void set_scene(void) {
     is = conf.scene;
     memcpy(colors, colors0, sizeof colors0); memcpy(paints, paints0, sizeof paints0);
     memset(mat, AIR, sizeof mat); memset(tone, 0, sizeof tone);
-    horizon = conf.scene == CASTLE ? 143 : conf.scene == VALLEY ? 133 : conf.scene == FUJI ? BAY : SEA;
-    shore = conf.scene == CASTLE ? SHORE : conf.scene == VALLEY ? POOL : conf.scene == FUJI ? BAY : SEA;
+    horizon = conf.scene == CASTLE ? 143 : conf.scene == VALLEY ? 133 : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : SEA;
+    shore = conf.scene == CASTLE ? SHORE : conf.scene == VALLEY ? POOL : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : SEA;
     if (conf.scene == COAST) for (int i = 0; i < SCENES; i++) {
         Paints *p = &paints[i];
         for (int k = 0; k < 3; k++) {
@@ -991,7 +1123,7 @@ static void set_scene(void) {
         colors[i].ink[0] = grey(colors[i].ink[0], .2);
     }
     if (conf.scene == VALLEY) for (int i = 0; i < SCENES; i++) if (i != NIGHT && i != SNOW) for (int k = 0; k < 3; k++) paints[i].roof[k] = blend(paints[i].roof[k], leaves[i][k], .22); // slate gone a little green
-    if (conf.scene == CASTLE) build_castle(); else if (conf.scene == VALLEY) build_valley(); else if (conf.scene == FUJI) build_fuji(); else build_coast();
+    if (conf.scene == CASTLE) build_castle(); else if (conf.scene == VALLEY) build_valley(); else if (conf.scene == FUJI) build_fuji(); else if (conf.scene == PARIS) build_paris(); else build_coast();
     for (int i = 0; i < SCENES; i++) paint_scene(i);
     drawn++; forecast++;
 }
@@ -1003,7 +1135,7 @@ static void paint_scene(int s) {
     guint32 cliff[3], meadow[3], fall[3] = { blend(p->lake[0], p->lake[1], .55), blend(p->lake[1], foam_color(s), .3), blend(p->lake[1], foam_color(s), .85) };
     for (int k = 0; k < 3; k++) { cliff[k] = blend(p->rock[k], p->far[k], .5); meadow[k] = blend(leaves[s][k], p->far[k], .5); }
     guint32 cap[3] = { blend(p->far[1], foam_color(s), .3), blend(p->far[2], foam_color(s), .62), blend(p->far[2], foam_color(s), .95) };
-    const guint32 *pairs[] = { [STONE] = p->stone, [ROOF] = p->roof, [ROCK] = p->rock, [GRASS] = p->grass, [FAR] = p->far, [HILL] = p->wood, [WOOD] = p->wood, [SAND] = sand, [CLIFF] = cliff, [MEADOW] = meadow, [LEAF] = leaves[s], [FALL] = fall, [RED] = reds[s], [BLOOM] = blooms[s], [CAP] = cap };
+    const guint32 *pairs[] = { [STONE] = p->stone, [ROOF] = p->roof, [ROCK] = p->rock, [GRASS] = p->grass, [FAR] = p->far, [HILL] = p->wood, [WOOD] = p->wood, [SAND] = sand, [CLIFF] = cliff, [MEADOW] = meadow, [LEAF] = leaves[s], [FALL] = fall, [RED] = reds[s], [BLOOM] = blooms[s], [CAP] = cap, [IRON] = irons[s] };
     int above[FW] = { 0 }; // the last row over each column that is not water
     for (int j = 0; j < FS; j++) for (int i = 0; i < FW; i++) {
         int m = mat[j][i];
@@ -1021,11 +1153,11 @@ static void paint_scene(int s) {
                 art[s][j][i] = c;
                 continue;
             }
-            if (conf.scene == FUJI) { // a calm lake: everything stands on its own reflection
-                double d = y - BAY, n = noise(x / (7 + d * .2), y / (.8 + d * .012)) * .6 + noise(x / 3.5, y / .7 + 9) * .4;
+            if (conf.scene == FUJI || conf.scene == PARIS) { // calm water: everything stands on its own reflection
+                double d = y - horizon, n = noise(x / (7 + d * .2), y / (.8 + d * .012)) * .6 + noise(x / 3.5, y / .7 + 9) * .4;
                 c = blend(p->lake[0], p->lake[1], floor(CLAMP(.86 - d / 52 + (n - .5) * .9, 0, .99) * 6 + grain * .8) / 6);
                 int from = above[i] - 1 - (j - above[i]) * 1.55;
-                if (from > 0 && mat[from][i] != AIR && mat[from][i] != LAKE && n < .64) c = blend(c, art[s][from][i], mat[from][i] == CAP ? .7 : .5);
+                if (from > 0 && mat[from][i] != AIR && mat[from][i] != LAKE && n < .64) c = blend(c, art[s][from][i], mat[from][i] == CAP || mat[from][i] == IRON ? .7 : .5);
                 art[s][j][i] = c;
                 continue;
             }
@@ -1044,7 +1176,7 @@ static void paint_scene(int s) {
             c = t < .5 ? blend(pairs[m][0], pairs[m][1], t * 2) : blend(pairs[m][1], pairs[m][2], t * 2 - 1);
         }
         if (m != LAKE) above[i] = j;
-        double low = exp(-pow((y - (conf.scene == COAST ? 126 : conf.scene == VALLEY ? 139 : conf.scene == FUJI ? 135 : 151)) / 7, 2)) * (.55 + fbm(x / 24, y / 4) * .8);
+        double low = exp(-pow((y - (conf.scene == COAST ? 126 : conf.scene == VALLEY ? 139 : conf.scene == FUJI ? 135 : conf.scene == PARIS ? 140 : 151)) / 7, 2)) * (.55 + fbm(x / 24, y / 4) * .8);
         if (s == DAWN && m != FRONT && m != AIR && low > .08) c = blend(c, colors[s].sky[7], MIN(.8, floor(low * 8 + grain * .8) / 10)); // mist
         art[s][j][i] = c;
     }
@@ -1232,6 +1364,7 @@ static void look_at(double t) {
     double k = CLAMP((t - sunrise) / MAX(sunset - sunrise, 1), -.15, 1.15);
     now.sx = 28 + 92 * sin(k * G_PI / 2); now.sy = conf.scene == CASTLE ? 101 - 66 * sin(k * G_PI) : 119 - 84 * sin(k * G_PI);
     if (conf.scene == VALLEY) { now.sx = 126 + 20 * k - 46 * sin(k * G_PI); now.sy = 97 - 61 * sin(k * G_PI); } // rises and sets in the gap between the mountains
+    if (conf.scene == PARIS) { now.sx = 76 + 78 * k - 36 * sin(k * G_PI); now.sy = 104 - 64 * sin(k * G_PI); } // up on one side of the tower, down on the other
     if (conf.scene == FUJI) { now.sx = 66 + 94 * k - 22 * sin(k * G_PI); now.sy = 101 - 63 * sin(k * G_PI); }
     double dark = MAX(24 - (sunset - sunrise), 1), mk = CLAMP((t > sunset ? t - sunset : t + 24 - sunset) / dark, 0, 1);
     now.mx = 30 + mk * 90; now.my = 74 - 24 * sin(mk * G_PI);
@@ -1304,7 +1437,8 @@ static void render_still(double t, double clock) {
                 gboolean lit = now.dim[i] && lamp(x, y);
                 p = lit ? 0xffcf6a : mat[y][x] == AIR ? sky_pixel(s, x, y, grain, rows[i][x & 3]) : art[s][y][x];
                 p = fogged(p, x, y, grain);
-                if (now.dim[i] && !lit) p = dim(p);
+                if (now.dim[i] && mat[y][x] == IRON) p = fogged(art[NIGHT][y][x], x, y, grain); // floodlit in any weather
+                else if (now.dim[i] && !lit) p = dim(p);
                 else if (lit && m->fog > .5) p = blend(p, 0x59646f, .25);
             }
             base[y * FW + x] = 0xff000000 | p;
@@ -1501,6 +1635,45 @@ static void render_petals(double clock) { // blown off the trees, only low over 
     }
 }
 
+// A tour boat crosses now and then; the near quay hides it at the end of its trip.
+static void render_boat(double clock) {
+    if (now.m.storm > .3 || now.m.fog > .5) return;
+    int s = now.s[0], left = (232 - fmod(clock * 2.6 + 40, 330)) * 2, top = 313 + (int)round(sin(clock * 1.1) * .8);
+    gboolean dark = s == NIGHT || now.dim[0];
+    for (int v = 0; v < 30; v++) for (int u = 0; u < 84; u++) {
+        guint32 c;
+        if (v < 2) { if (u < 14 || u > 70) continue; c = paints[s].stone[2]; } // roof
+        else if (v < 12) {
+            if (u < 11 || u > 73) continue;
+            c = u % 7 < 2 || v < 3 ? paints[s].stone[2] : dark ? 0xffcf6a : paints[s].roof[0];
+        } else if (v < 21) {
+            if (u < (v - 12) * .9 || u > 83 - (v - 12) * .5) continue;
+            c = v < 14 ? 0xffffff : v < 17 ? paints[s].stone[2] : v < 19 ? reds[s][1] : reds[s][0];
+            if (v < 14) c = blend(paints[s].stone[2], foam_color(s), .7);
+        } else { // reflection and wake
+            if (u < 8 || u > 78 || hash(u / 4 + (int)(clock * 3), v) < .35) continue;
+            c = v < 23 ? foam_color(s) : dark ? 0xffcf6a : paints[s].stone[1];
+            if (water(left + u, top + v)) fleck(left + u, top + v, now.dim[0] && v < 23 ? dim(c) : c, v < 23 ? .6 : .3);
+            continue;
+        }
+        if (now.dim[0] && c != 0xffcf6a) c = dim(c);
+        if (water(left + u, top + v)) fleck(left + u, top + v, fogged(c, left + u, top + v, .5), 1);
+    }
+}
+static void render_lights(double clock) { // a glow round the street lamps, and the tower's sparkle
+    double on = now.s[0] == NIGHT || now.dim[0] ? 1 : MAX(now.m.storm, now.m.fog) * .6;
+    if (on <= 0) return;
+    for (guint i = 0; i < G_N_ELEMENTS(lamps); i++) {
+        int r = lamps[i][2] - lamps[i][1] > 20 ? 15 : 9, cx = lamps[i][0] * 2 + 1, cy = lamps[i][1] * 2 - 1;
+        for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) { double q = 1 - hypot(x, y) / r; if (q > 0 && q * .8 > bayer(cx + x, cy + y)) fleck(cx + x, cy + y, 0xffdc8c, (.2 + .5 * q) * on); }
+    }
+    if (on < 1) return;
+    for (int i = 0; i < 34; i++) {
+        int beat = clock * 2.5 + hash(i, 701) * 9, y = 62 + hash(i, beat + 702) * 200, x = 230 + (hash(i, beat + 703) - .5) * 2 * iron_width(y / 2.0) * 2;
+        if (mat[y][x] == IRON) { fleck(x, y, 0xffffff, 1); fleck(x + 1, y, 0xfff4cc, .5); fleck(x - 1, y, 0xfff4cc, .5); }
+    }
+}
+
 static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `out` still holds the last picture; marks the rows that are new
     static char key[128];
     static short skyline[FW];
@@ -1519,6 +1692,7 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
     render_lake(out, clock);
     if (conf.scene == VALLEY) { render_falls(out, clock); render_spray(clock); }
     if (conf.scene == FUJI) render_petals(clock);
+    if (conf.scene == PARIS) { render_boat(clock); render_lights(clock); }
 
     if (now.s[0] == NIGHT || now.s[1] == NIGHT) { // stars twinkle slowly, each in its own time
         static struct { short x, y; float size, beat; } stars[700];
@@ -1590,7 +1764,7 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
         }
         for (int i = 0, n = 6 + m->rain * 44; i < n; i++) { // rings on the lake
             double p = hash(i, 6) + clock * .9, q = fmod(p, 1), r = 2 + q * 11;
-            int cx = hash(i, (int)p + 50) * FW, cy = (conf.scene == COAST ? 262 : conf.scene == VALLEY ? 334 : conf.scene == FUJI ? 288 : 322) + hash(i, (int)p + 80) * (conf.scene == COAST ? 62 : conf.scene == VALLEY ? 26 : conf.scene == FUJI ? 68 : 34);
+            int cx = hash(i, (int)p + 50) * FW, cy = (conf.scene == COAST ? 262 : conf.scene == VALLEY ? 334 : conf.scene == FUJI || conf.scene == PARIS ? 292 : 322) + hash(i, (int)p + 80) * (conf.scene == COAST ? 62 : conf.scene == VALLEY ? 26 : conf.scene == FUJI || conf.scene == PARIS ? 64 : 34);
             for (int j = 0; j < 44; j++) {
                 int x = cx + r * cos(j * .1428), y = cy + r * .32 * sin(j * .1428);
                 if (water(x, y)) fleck(x, y, 0xcfdde0, (1 - q) * .75 * dimmer);
@@ -2403,7 +2577,7 @@ int main(int argc, char **argv) {
     build_digits();
     if ((argc == 5 || argc == 6) && !strcmp(argv[1], "--preview")) { conf.scene = scene_named(argc == 6 ? argv[5] : NULL); set_scene(); return preview(argv[2], g_ascii_strtod(argv[3], NULL), atoi(argv[4])); }
     if (argc == 3 && !strcmp(argv[1], "--place")) { if (choose_place(argv[2])) return 1; }
-    else if (argc > 1) { g_printerr("usage: pixel-weather [--place CITY] [--preview FILE HOUR WMO_CODE [coast|castle|valley|fuji]]\n"); return 2; }
+    else if (argc > 1) { g_printerr("usage: pixel-weather [--place CITY] [--preview FILE HOUR WMO_CODE [coast|castle|valley|fuji|paris]]\n"); return 2; }
     g_setenv("GSK_RENDERER", "cairo", FALSE); // a small 2D picture: no need to keep a GPU context around
     // Wayland without layer-shell (GNOME) cannot pin windows to the desktop, but XWayland can
     if (g_getenv("WAYLAND_DISPLAY") && g_getenv("DISPLAY") && !g_getenv("GDK_BACKEND")) {
