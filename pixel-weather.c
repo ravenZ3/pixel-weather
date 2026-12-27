@@ -1279,6 +1279,7 @@ static void build_frisco(void) {
 static guint32 times(guint32 a, guint32 b) { return (a >> 16 & 255) * (b >> 16 & 255) / 255 << 16 | (a >> 8 & 255) * (b >> 8 & 255) / 255 << 8 | (a & 255) * (b & 255) / 255; }
 static guint32 grey(guint32 c, double k) { guint32 v = ((c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)) / 10; return blend(c, v * 93 / 100 << 16 | v << 8 | MIN(v * 105 / 100, 255), k); }
 static void paint_scene(int s);
+static void build_halo(int s);
 static void set_scene(void) {
     static Colors colors0[SCENES];
     static Paints paints0[SCENES];
@@ -1306,7 +1307,49 @@ static void set_scene(void) {
     if (conf.scene == VALLEY) for (int i = 0; i < SCENES; i++) if (i != NIGHT && i != SNOW) for (int k = 0; k < 3; k++) paints[i].roof[k] = blend(paints[i].roof[k], leaves[i][k], .22); // slate gone a little green
     if (conf.scene == CASTLE) build_castle(); else if (conf.scene == VALLEY) build_valley(); else if (conf.scene == FUJI) build_fuji(); else if (conf.scene == PARIS) build_paris(); else if (conf.scene == FRISCO) build_frisco(); else build_coast();
     for (int i = 0; i < SCENES; i++) paint_scene(i);
+    for (int i = 0; i <= SCENES; i++) build_halo(i);
     drawn++; forecast++;
+}
+
+// Halos: how much warm light reaches each pixel from lit windows and lamps, for every kind of light and, last, for bad weather at night.
+static guint8 halo[SCENES + 1][FS][FW];
+static void blur(float *a, float *b, int r) { // three box blurs come close to a round falloff
+    for (int pass = 0; pass < 3; pass++) {
+        for (int y = 0; y < FS; y++) {
+            float sum = 0, *row = a + y * FW;
+            for (int x = -r; x < FW; x++) { if (x + r < FW) sum += row[x + r]; if (x - r - 1 >= 0) sum -= row[x - r - 1]; if (x >= 0) b[y * FW + x] = sum / (2 * r + 1); }
+        }
+        static float sums[FW];
+        memset(sums, 0, sizeof sums);
+        for (int y = -r; y < FS; y++) for (int x = 0; x < FW; x++) {
+            if (y + r < FS) sums[x] += b[(y + r) * FW + x];
+            if (y - r - 1 >= 0) sums[x] -= b[(y - r - 1) * FW + x];
+            if (y >= 0) a[y * FW + x] = sums[x] / (2 * r + 1);
+        }
+    }
+}
+static void build_halo(int s) {
+    static const double strength[SCENES + 1] = { [DAWN] = .35, [GOLDEN] = .3, [DUSK] = .7, [NIGHT] = 1, [STORM] = .8, [RAIN] = .6, [GRAY] = .3, [FOG] = .9, [SNOW] = .7, [SCENES] = 1 };
+    static float close[FS * FW], wide[FS * FW], spare[FS * FW];
+    memset(halo[s], 0, sizeof halo[s]);
+    if (strength[s] <= 0) return;
+    double lit = s == SCENES ? .6 : paints[s].lit;
+    for (int y = 0; y < FS; y++) for (int x = 0; x < FW; x++) {
+        double t = tone[y][x], v = 0;
+        if (mat[y][x] == WINDOW && t < lit) v = t <= .01 ? 4 : 1; // a bare lamp is brighter than a window
+        else if (mat[y][x] == IRON && (s == NIGHT || s == SCENES)) v = conf.scene == PARIS ? .26 : .03;
+        close[y * FW + x] = wide[y * FW + x] = v;
+    }
+    if (conf.scene == FRISCO) for (double x = 3; x < 160; x += 5) close[(int)(deck_y(x) * 2 - 2) * FW + (int)(x * 2)] = 9; // along the bridge
+    blur(close, spare, 3); blur(wide, spare, 13);
+    int above[FW] = { 0 };
+    for (int y = 0; y < FS; y++) for (int x = 0; x < FW; x++) {
+        int i = y * FW + x;
+        double v = (close[i] * .34 + wide[i] * .95) * (mat[y][x] == IRON || mat[y][x] == WINDOW ? .45 : 1);
+        if (mat[y][x] != LAKE) above[x] = y;
+        else { int from = above[x] - (y - above[x]) * 1.55; if (from > 0) v += (close[from * FW + x] * .35 + wide[from * FW + x] * .95) * (1 - (y - above[x]) / 110.0); } // and again in the water
+        halo[s][y][x] = CLAMP(v * strength[s], 0, .42) * 255;
+    }
 }
 
 static void paint_scene(int s) {
@@ -1555,7 +1598,7 @@ static void look_at(double t) {
     if (conf.scene == FUJI) { now.sx = 66 + 94 * k - 22 * sin(k * G_PI); now.sy = 101 - 63 * sin(k * G_PI); }
     double dark = MAX(24 - (sunset - sunrise), 1), mk = CLAMP((t > sunset ? t - sunset : t + 24 - sunset) / dark, 0, 1);
     now.mx = 30 + mk * 90; now.my = 74 - 24 * sin(mk * G_PI);
-    if (conf.scene == VALLEY) { now.mx += 20; now.my -= 20; } // clear of the peaks
+    if (conf.scene == VALLEY) { now.mx += 32; now.my -= 14; } // clear of the peaks
     if (conf.scene == FUJI) now.mx += 14;
     if (conf.scene == FRISCO) now.mx = 16 + mk * 66;
     for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { grain4[y][x] = bayer(x, y); now.pick[y][x] = now.f > 0 && bayer(x + 1, y + 2) < now.f; }
@@ -1566,6 +1609,41 @@ static guint32 fogged(guint32 p, int x, int y, double grain) {
     if (now.m.fog <= 0) return p;
     double a = floor(MIN(mist_at(x, y), 1) * now.m.fog * 10 + grain) / 10 * .9;
     return a > 0 ? blend(p, 0xd3d9d4, MIN(a, .88)) : p;
+}
+
+// Light around the sun or moon: a soft rim and a wide bloom that also washes over the land.
+static guint8 shine[2][FS][FW];
+static guint32 shine_color[2];
+static void build_shine(void) {
+    static double was[2][5];
+    for (int i = 0; i < 2; i++) {
+        int s = now.s[i];
+        gboolean moon = s == NIGHT;
+        double cx = moon ? now.mx : now.sx, cy = moon ? now.my : now.sy, power = s == FOG ? now.m.night < .5 ? .75 : 0 : s >= STORM || now.m.cover > .9 ? 0 : 1 - now.m.cover * .35;
+        double is[5] = { s + 1, cx, cy, floor(power * 50), conf.scene + 1 };
+        shine_color[i] = moon ? 0xa9c8ee : s == DUSK ? 0xffc868 : s == GOLDEN ? 0xffe29a : s == DAWN ? 0xffe6c4 : s == FOG ? 0xfff4dc : 0xfff6dc;
+        if (!memcmp(is, was[i], sizeof is)) continue;
+        memcpy(was[i], is, sizeof is);
+        if (power <= 0) { memset(shine[i], 0, sizeof shine[i]); continue; }
+        double disc = moon ? 11 : s == FOG ? 13 : 14, low = s == DUSK || s == DAWN ? 1 : s == GOLDEN || s == MORNING ? .75 : .5; // a low sun spreads further
+        float fall[1200]; // by distance from the rim, in quarter units
+        for (int k = 0; k < 1200; k++) {
+            double d = k / 4.0;
+            fall[k] = power * (moon ? .2 * exp(-d / 5) + .16 * exp(-d / 26) : s == FOG ? .2 * exp(-d / 20) : .2 * exp(-d / 7) + (.12 + .16 * low) * exp(-d / (22 + 20 * low)));
+        }
+        for (int y = 0; y < FS; y++) for (int x = 0; x < FW; x++) {
+            float dx = x / 2.0f - cx, dy = y / 2.0f - cy, d = sqrtf(dx * dx + dy * dy) - disc;
+            int what = mat[y][x];
+            float v = d < 0 ? what == AIR && s != FOG ? 0 : fall[0] : fall[MIN((int)(d * 4), 1199)];
+            shine[i][y][x] = 255 * v * (what == AIR ? 1 : what == FRONT ? .25f : .62f);
+        }
+    }
+}
+static inline guint32 glow(guint32 p, int x, int y, int i, double grain) { // light on top of a finished pixel
+    int sun = (shine[i][y][x] + (int)(grain * 8)) >> 3, lamp = (halo[now.dim[i] ? SCENES : now.s[i]][y][x] + (int)(grain * 8)) >> 3;
+    if (sun) p = blend(p, shine_color[i], sun / 32.0);
+    if (lamp) p = blend(p, 0xffc25e, lamp / 32.0);
+    return p;
 }
 
 static guint32 sky_pixel(int s, int x, int y, double grain, guint32 row) {
@@ -1586,12 +1664,10 @@ static guint32 sky_pixel(int s, int x, int y, double grain, guint32 row) {
             double sea = fbm(dx / 6 + 20, dy / 6 + 7), v = 1 - smooth((sea - .5) * 9) * .3 - MAX(0, (dx + dy) / 11 - .55) * .5;
             if (fabs(hypot(dx + 3, dy - 5) - 1.6) < .4 || fabs(hypot(dx - 5, dy - 2) - 1.3) < .4) v -= .12;
             p = blend(0x8d96a0, c->ink[3], floor(CLAMP(v, 0, 1) * 6 + grain) / 7);
-        } else if (d < 45 && .75 * exp(-(d - 11) / 8) > grain) p = blend(p, 0x7f9fc0, .28);
-        else if (y < 210 && cloud[y][x] <= 0) bare[y][x] = 1;
+        } else if (d > 17 && y < 210 && cloud[y][x] <= 0) bare[y][x] = 1;
     } else if (s != NIGHT && !covered) {
         double dx = ux - now.sx, dy = uy - now.sy, d = fabs(dx) < 60 && fabs(dy) < 60 ? hypot(dx, dy) : 99;
         if (d < 14) p = c->ink[3];
-        else if (d < 60) { double glow = floor(exp(-(d - 14) / 14) * 4 + grain) / 4; if (glow > 0) p = blend(p, c->ink[3], MIN(glow, 1) * .5); }
     }
     if (y < SKY * 2 && cloud[y][x] > 0) p = blend(c->cloud[0], c->cloud[1], CLAMP((int)(cloud[y][x] * 4 + grain * .9), 0, 4) / 4.0);
     return p;
@@ -1603,6 +1679,7 @@ static void render_still(double t, double clock) {
     puff_clouds(MIN(m->cover, .75), clock * .06 + t * 2.2);
     if (now.s[0] >= STORM || now.s[1] >= STORM) build_lid(clock * (.5 + m->storm * .9) + t * 2.2);
     if (m->fog > 0) build_mist(clock + t * 9);
+    build_shine();
     memset(level, NONE, sizeof level);
     memset(bare, 0, sizeof bare);
     draw_temperature();
@@ -1628,6 +1705,7 @@ static void render_still(double t, double clock) {
                 if (now.dim[i] && mat[y][x] == IRON) p = fogged(art[NIGHT][y][x], x, y, grain); // floodlit in any weather
                 else if (now.dim[i] && !lit) p = dim(p);
                 else if (lit && m->fog > .5) p = blend(p, 0x59646f, .25);
+                if (!lit) p = glow(p, x, y, i, grain);
             }
             base[y * FW + x] = 0xff000000 | p;
         }
@@ -1719,7 +1797,7 @@ static void render_sea(guint32 *out, double clock) {
                 p = over < .8f ? blend(art[s][y][x], films[i], .7) : blend(art[s][y][x], paint->lake[1], over < 1.5f || push[x] > .62f ? .7 : .45);
             } else continue;
             if (m->fog > 0) p = fogged(p, x, y, grain);
-            out[y * FW + x] = 0xff000000 | (now.dim[i] ? dim(p) : p);
+            out[y * FW + x] = 0xff000000 | glow(now.dim[i] ? dim(p) : p, x, y, i, grain4[y & 3][x & 3]);
         }
     }
 }
@@ -1754,7 +1832,7 @@ static void render_falls(guint32 *out, double clock) {
             const Paints *p = &paints[s];
             guint32 low = blend(p->lake[0], p->lake[1], .55), mid = blend(p->lake[1], foam_color(s), .3), high = blend(p->lake[1], foam_color(s), .85);
             guint32 c = fogged(v < .5f ? blend(low, mid, v * 2) : blend(mid, high, v * 2 - 1), x, y, grain);
-            out[y * FW + x] = 0xff000000 | (now.dim[i] ? dim(c) : c);
+            out[y * FW + x] = 0xff000000 | glow(now.dim[i] ? dim(c) : c, x, y, i, grain);
         }
     }
 }
@@ -1807,7 +1885,7 @@ static void render_lake(guint32 *out, double clock) {
             }
             if (foamy && push[x] > .8f && depth > 0) p = blend(p, 0xc4d2d6, m->storm * .5); // whitecaps
             if (m->fog > 0) p = fogged(p, x, y, grain4[y & 3][x & 3]);
-            out[y * FW + x] = 0xff000000 | (now.dim[i] ? dim(p) : p);
+            out[y * FW + x] = 0xff000000 | glow(now.dim[i] ? dim(p) : p, x, y, i, grain4[y & 3][x & 3]);
         }
     }
 }
@@ -1863,17 +1941,11 @@ static void render_sails(double clock) { // two sailing boats that take their ti
         for (int v = 3; v < 11; v++) for (int u = -3; u <= 3; u++) if (hash(u + (int)(clock * 2), v) > .55 && water(x0 + u, foot + v)) fleck(x0 + u, foot + v, sail, .35);
     }
 }
-static void render_lights(double clock) { // a glow round the street lamps, and the tower's sparkle
+static void render_lights(double clock) { // lamps on the bridge, sparkle on the tower
     double on = now.s[0] == NIGHT || now.dim[0] ? 1 : MAX(now.m.storm, now.m.fog) * .6;
     if (on <= 0) return;
-    const double (*list)[3] = conf.scene == PARIS ? lamps : street;
-    for (guint i = 0; i < (conf.scene == PARIS ? G_N_ELEMENTS(lamps) : G_N_ELEMENTS(street)); i++) {
-        int r = list[i][2] - list[i][1] > 20 ? 15 : 9, cx = list[i][0] * 2 + 1, cy = list[i][1] * 2 - 1;
-        for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) { double q = 1 - hypot(x, y) / r; if (q > 0 && q * .8 > bayer(cx + x, cy + y)) fleck(cx + x, cy + y, 0xffdc8c, (.2 + .5 * q) * on); }
-    }
-    if (conf.scene == FRISCO) { // lamps along the bridge, and the cable car's headlight
+    if (conf.scene == FRISCO) { // lamps along the bridge
         for (double x = 3; x < 160; x += 5) { int px = x * 2, py = deck_y(x) * 2 - 2; if (mat[py][px] != STONE) { fleck(px, py, 0xffdc8c, on); fleck(px + 1, py, 0xffdc8c, on * .5); fleck(px, py - 1, 0xffdc8c, on * .4); } }
-        for (int y = -14; y <= 14; y++) for (int x = -14; x <= 14; x++) { double q = 1 - hypot(x, y) / 14; if (q > 0 && q * .8 > bayer(145 + x, 332 + y)) fleck(145 + x, 332 + y, 0xffe8a8, (.2 + .5 * q) * on); }
         return;
     }
     if (on < 1) return;
