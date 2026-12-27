@@ -35,14 +35,16 @@ typedef struct { double temp; int code; } Hour;
 typedef struct { double rain, snow, storm, fog, cover, night; } Mood;
 
 static struct { char *name, *corner; double lat, lon; int margin, pixel, size, x, y; int scene; gboolean set, placed, fahrenheit, clock24; } conf;
-enum { COAST, CASTLE, VALLEY, FUJI, PARIS, FRISCO };
-static const char *scenes[] = { "coast", "castle", "valley", "fuji", "paris", "san-francisco" };
-static int scene_named(const char *s) { for (guint i = 0; s && i < G_N_ELEMENTS(scenes); i++) if (!strcmp(s, scenes[i])) return i; return COAST; }
+enum { COAST, CASTLE, RIVENDALE, FUJI, PARIS, FRISCO };
+static const char *scenes[] = { "coast", "castle", "rivendale", "fuji", "paris", "san-francisco" };
+static int scene_named(const char *s) { if (!g_strcmp0(s, "valley")) return RIVENDALE; /* its first name */ for (guint i = 0; s && i < G_N_ELEMENTS(scenes); i++) if (!strcmp(s, scenes[i])) return i; return COAST; }
 static Hour hours[24];
 static double sunrise = 6.5, sunset = 18;
 static int utc_offset, day = -1; // day of year the forecast is for
 static gboolean have_data, fetching;
-static gint64 fetched, tried;
+static gint64 fetched, tried, sought;
+static char *wanted; // a city from the settings that has not been looked up yet
+static gboolean searching, lost; // lost: there is no such city
 
 static GtkWidget *win, *area;
 static gboolean can_layer(void) { return GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default()) && gtk_layer_is_supported(); }
@@ -61,6 +63,8 @@ static void settle(void);
 static void place_layer(void);
 static void place_x11(void);
 static void hand(const char *name);
+static void fit(void);
+static void find_city(void);
 static int pad = 10;
 static gint64 last_frame;
 static char digits[8], digits_old[8];
@@ -633,7 +637,7 @@ static void build_coast(void) {
     driftwood(30, 173, 40, 3.5, .09, FRONT); driftwood(52, 172, 11, 1.5, -.55, FRONT);
 }
 
-// ---------- drawing the valley ----------
+// ---------- drawing Rivendale ----------
 #define POOL 165 // where the banks meet the pool
 static guint32 leaves[SCENES][3] = { // trees that turn pink at sunrise and orange at sunset
     [DAWN] = { 0x74405f, 0xc96c76, 0xf7b094 }, [MORNING] = { 0x2a5a46, 0x6f9a4c, 0xd0d272 }, [NOON] = { 0x1d5a4a, 0x4f9a40, 0xb4d850 },
@@ -740,7 +744,7 @@ static double bank_top(double x) {
     return x < 114 ? along(west, G_N_ELEMENTS(west), x) : x < 151 ? 999 : along(east, G_N_ELEMENTS(east), x);
 }
 
-static void build_valley(void) {
+static void build_rivendale(void) {
     // from the far end of the valley toward us
     static const double end[][2] = { { 100, 112 }, { 128, 106 }, { 140, 103 }, { 152, 98 }, { 166, 91 }, { 180, 96 }, { 231, 88 } };
     static const double right[][2] = { { 143, 126 }, { 158, 108 }, { 172, 98 }, { 186, 87 }, { 198, 92 }, { 208, 80 }, { 220, 71 }, { 231, 68 } };
@@ -1289,8 +1293,8 @@ static void set_scene(void) {
     is = conf.scene;
     memcpy(colors, colors0, sizeof colors0); memcpy(paints, paints0, sizeof paints0);
     memset(mat, AIR, sizeof mat); memset(tone, 0, sizeof tone);
-    horizon = conf.scene == CASTLE ? 143 : conf.scene == VALLEY ? 133 : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : conf.scene == FRISCO ? GATE : SEA;
-    shore = conf.scene == CASTLE ? SHORE : conf.scene == VALLEY ? POOL : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : conf.scene == FRISCO ? GATE : SEA;
+    horizon = conf.scene == CASTLE ? 143 : conf.scene == RIVENDALE ? 133 : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : conf.scene == FRISCO ? GATE : SEA;
+    shore = conf.scene == CASTLE ? SHORE : conf.scene == RIVENDALE ? POOL : conf.scene == FUJI ? BAY : conf.scene == PARIS ? SEINE : conf.scene == FRISCO ? GATE : SEA;
     if (conf.scene == COAST) for (int i = 0; i < SCENES; i++) {
         Paints *p = &paints[i];
         for (int k = 0; k < 3; k++) {
@@ -1304,8 +1308,8 @@ static void set_scene(void) {
         for (int k = 0; k < 8; k++) colors[i].sky[k] = grey(colors[i].sky[k], .2);
         colors[i].ink[0] = grey(colors[i].ink[0], .2);
     }
-    if (conf.scene == VALLEY) for (int i = 0; i < SCENES; i++) if (i != NIGHT && i != SNOW) for (int k = 0; k < 3; k++) paints[i].roof[k] = blend(paints[i].roof[k], leaves[i][k], .22); // slate gone a little green
-    if (conf.scene == CASTLE) build_castle(); else if (conf.scene == VALLEY) build_valley(); else if (conf.scene == FUJI) build_fuji(); else if (conf.scene == PARIS) build_paris(); else if (conf.scene == FRISCO) build_frisco(); else build_coast();
+    if (conf.scene == RIVENDALE) for (int i = 0; i < SCENES; i++) if (i != NIGHT && i != SNOW) for (int k = 0; k < 3; k++) paints[i].roof[k] = blend(paints[i].roof[k], leaves[i][k], .22); // slate gone a little green
+    if (conf.scene == CASTLE) build_castle(); else if (conf.scene == RIVENDALE) build_rivendale(); else if (conf.scene == FUJI) build_fuji(); else if (conf.scene == PARIS) build_paris(); else if (conf.scene == FRISCO) build_frisco(); else build_coast();
     for (int i = 0; i < SCENES; i++) paint_scene(i);
     for (int i = 0; i <= SCENES; i++) build_halo(i);
     drawn++; forecast++;
@@ -1405,7 +1409,7 @@ static void paint_scene(int s) {
             c = t < .5 ? blend(pairs[m][0], pairs[m][1], t * 2) : blend(pairs[m][1], pairs[m][2], t * 2 - 1);
         }
         if (m != LAKE) above[i] = j;
-        double low = exp(-pow((y - (conf.scene == COAST ? 126 : conf.scene == VALLEY ? 139 : conf.scene == FUJI ? 135 : conf.scene == PARIS ? 140 : conf.scene == FRISCO ? 118 : 151)) / 7, 2)) * (.55 + fbm(x / 24, y / 4) * .8);
+        double low = exp(-pow((y - (conf.scene == COAST ? 126 : conf.scene == RIVENDALE ? 139 : conf.scene == FUJI ? 135 : conf.scene == PARIS ? 140 : conf.scene == FRISCO ? 118 : 151)) / 7, 2)) * (.55 + fbm(x / 24, y / 4) * .8);
         if (s == DAWN && m != FRONT && m != AIR && low > .08) c = blend(c, colors[s].sky[7], MIN(.8, floor(low * 8 + grain * .8) / 10)); // mist
         art[s][j][i] = c;
     }
@@ -1592,13 +1596,13 @@ static void look_at(double t) {
     for (guint i = 0; i < sizeof a / sizeof(double); i++) ((double *)&now.m)[i] = mix(((double *)&a)[i], ((double *)&b)[i], now.f);
     double k = CLAMP((t - sunrise) / MAX(sunset - sunrise, 1), -.15, 1.15);
     now.sx = 28 + 92 * sin(k * G_PI / 2); now.sy = conf.scene == CASTLE ? 101 - 66 * sin(k * G_PI) : 119 - 84 * sin(k * G_PI);
-    if (conf.scene == VALLEY) { now.sx = 126 + 20 * k - 46 * sin(k * G_PI); now.sy = 97 - 61 * sin(k * G_PI); } // rises and sets in the gap between the mountains
+    if (conf.scene == RIVENDALE) { now.sx = 126 + 20 * k - 46 * sin(k * G_PI); now.sy = 97 - 61 * sin(k * G_PI); } // rises and sets in the gap between the mountains
     if (conf.scene == FRISCO) { now.sx = 98 + 14 * k - 24 * sin(k * G_PI); now.sy = 97 - 57 * sin(k * G_PI); } // between the towers of the bridge
     if (conf.scene == PARIS) { now.sx = 76 + 78 * k - 36 * sin(k * G_PI); now.sy = 104 - 64 * sin(k * G_PI); } // up on one side of the tower, down on the other
     if (conf.scene == FUJI) { now.sx = 66 + 94 * k - 22 * sin(k * G_PI); now.sy = 101 - 63 * sin(k * G_PI); }
     double dark = MAX(24 - (sunset - sunrise), 1), mk = CLAMP((t > sunset ? t - sunset : t + 24 - sunset) / dark, 0, 1);
     now.mx = 30 + mk * 90; now.my = 74 - 24 * sin(mk * G_PI);
-    if (conf.scene == VALLEY) { now.mx += 32; now.my -= 14; } // clear of the peaks
+    if (conf.scene == RIVENDALE) { now.mx += 32; now.my -= 14; } // clear of the peaks
     if (conf.scene == FUJI) now.mx += 14;
     if (conf.scene == FRISCO) now.mx = 16 + mk * 66;
     for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { grain4[y][x] = bayer(x, y); now.pick[y][x] = now.f > 0 && bayer(x + 1, y + 2) < now.f; }
@@ -1971,7 +1975,7 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
     for (int y = 0; y < FH; y++) if (fresh[y]) memcpy(out + y * FW, base + y * FW, FW * 4);
     canvas = out;
     render_lake(out, clock);
-    if (conf.scene == VALLEY) { render_falls(out, clock); render_spray(clock); }
+    if (conf.scene == RIVENDALE) { render_falls(out, clock); render_spray(clock); }
     if (conf.scene == FUJI) render_petals(clock);
     if (conf.scene == PARIS) { render_boat(clock); render_lights(clock); }
     if (conf.scene == FRISCO) { render_sails(clock); render_lights(clock); }
@@ -2046,7 +2050,7 @@ static void render(guint32 *out, double t, double clock, guint8 *fresh) { // `ou
         }
         for (int i = 0, n = 6 + m->rain * 44; i < n; i++) { // rings on the lake
             double p = hash(i, 6) + clock * .9, q = fmod(p, 1), r = 2 + q * 11;
-            int cx = hash(i, (int)p + 50) * FW, cy = (conf.scene == COAST ? 262 : conf.scene == VALLEY ? 334 : conf.scene == FRISCO ? 236 : conf.scene == FUJI || conf.scene == PARIS ? 292 : 322) + hash(i, (int)p + 80) * (conf.scene == COAST ? 62 : conf.scene == VALLEY ? 26 : conf.scene == FUJI || conf.scene == PARIS ? 64 : 34);
+            int cx = hash(i, (int)p + 50) * FW, cy = (conf.scene == COAST ? 262 : conf.scene == RIVENDALE ? 334 : conf.scene == FRISCO ? 236 : conf.scene == FUJI || conf.scene == PARIS ? 292 : 322) + hash(i, (int)p + 80) * (conf.scene == COAST ? 62 : conf.scene == RIVENDALE ? 26 : conf.scene == FUJI || conf.scene == PARIS ? 64 : 34);
             for (int j = 0; j < 44; j++) {
                 int x = cx + r * cos(j * .1428), y = cy + r * .32 * sin(j * .1428);
                 if (water(x, y)) fleck(x, y, 0xcfdde0, (1 - q) * .75 * dimmer);
@@ -2188,9 +2192,9 @@ static void paint_text(cairo_t *cr, double t) { // in layout units, from the car
     char s[64];
     const guint32 *p = colors[scene(hour)].ink;
     color(cr, p[3]);
-    text(cr, conf.set ? conf.name : "No place set", 16, 22, 10.8 * big, FALSE, p[0]);
+    text(cr, conf.set ? conf.name : wanted ? wanted : lost ? "City not found" : "No place set", 16, 22, 10.8 * big, FALSE, p[0]);
     Mood m = mood(hour);
-    if (!conf.set) g_strlcpy(s, "pixel-weather --place CITY", sizeof s);
+    if (!conf.set) g_strlcpy(s, wanted ? "Looking it up" : lost ? "Check city= in the settings" : "pixel-weather --place CITY", sizeof s);
     else if (!have_data) g_strlcpy(s, "Waiting for forecast", sizeof s);
     else if (m.cover < 1 && fabs(hour - sunset) < .6) { g_strlcpy(s, "Sunset ", sizeof s); clock_text(s + 7, sizeof s - 7, sunset, TRUE); }
     else if (m.cover < 1 && fabs(hour - sunrise) <= .5) { g_strlcpy(s, "Sunrise ", sizeof s); clock_text(s + 8, sizeof s - 8, sunrise, TRUE); }
@@ -2630,11 +2634,18 @@ static gboolean every_10s(gpointer d) { // wall clock, so it also catches up aft
     time_t now = time(NULL), here = local_now();
     gboolean stale = now - fetched > REFRESH || (have_data && gmtime(&here)->tm_yday != day);
     if (stale && now - tried >= 60) fetch();
+    if (wanted && now - sought >= 60) find_city();
     if (!hovering && !dragging) go(hour_now());
     return G_SOURCE_CONTINUE;
 }
 
 // ---------- settings ----------
+static char *typed_city(GKeyFile *k) { // what the user wrote after city=, or NULL
+    char *c = g_key_file_get_string(k, "place", "city", NULL);
+    if (c) { g_strstrip(c); int n = strlen(c); if (n > 1 && c[0] == '"' && c[n - 1] == '"') { c[n - 1] = 0; memmove(c, c + 1, n - 1); } }
+    if (c && !c[0]) g_clear_pointer(&c, g_free);
+    return c;
+}
 static void load_conf(void) {
     GKeyFile *k = g_key_file_new();
     char *path = conf_path(), *units, *clk;
@@ -2644,6 +2655,11 @@ static void load_conf(void) {
     conf.lat = g_key_file_get_double(k, "place", "latitude", NULL);
     conf.lon = g_key_file_get_double(k, "place", "longitude", NULL);
     conf.set = conf.name && g_key_file_has_key(k, "place", "latitude", NULL) && g_key_file_has_key(k, "place", "longitude", NULL);
+    char *city = typed_city(k), *known = g_key_file_get_string(k, "place", "searched", NULL);
+    g_clear_pointer(&wanted, g_free);
+    lost = FALSE;
+    if (city && g_strcmp0(city, known)) { wanted = city; city = NULL; conf.set = FALSE; } // a new city, still to be looked up
+    g_free(city); g_free(known);
     conf.corner = g_key_file_get_string(k, "widget", "corner", NULL);
     if (!conf.corner) conf.corner = g_strdup("bottom-right");
     conf.margin = g_key_file_has_key(k, "widget", "margin", NULL) ? g_key_file_get_integer(k, "widget", "margin", NULL) : 16;
@@ -2668,18 +2684,22 @@ static void set_degrees(GKeyFile *k, const char *key, double v) {
     char s[G_ASCII_DTOSTR_BUF_SIZE];
     g_key_file_set_string(k, "place", key, g_ascii_formatd(s, sizeof s, "%.2f", v)); // about 1 km is plenty
 }
-static int choose_place(const char *query) {
-    char *q = g_uri_escape_string(query, NULL, FALSE), *out = NULL;
-    char *url = g_strdup_printf("https://geocoding-api.open-meteo.com/v1/search?count=1&name=%s", q);
+enum { SAVED, UNREACHABLE, UNKNOWN, UNSAVED };
+static GSubprocess *search(const char *query) {
+    char *q = g_uri_escape_string(query, NULL, FALSE), *url = g_strdup_printf("https://geocoding-api.open-meteo.com/v1/search?count=1&name=%s", q);
     GSubprocess *p = curl(url, NULL);
+    g_free(url); g_free(q);
+    return p;
+}
+static int save_place(const char *query, const char *found) { // the answer of the place search goes into the settings
     JsonParser *j = json_parser_new();
-    int status = 1;
-    if (!p || !g_subprocess_communicate_utf8(p, NULL, NULL, &out, NULL, NULL) || !out || !json_parser_load_from_data(j, out, -1, NULL) || !json_parser_get_root(j)) {
+    int status = UNREACHABLE;
+    if (!found || !json_parser_load_from_data(j, found, -1, NULL) || !json_parser_get_root(j) || !JSON_NODE_HOLDS_OBJECT(json_parser_get_root(j))) {
         g_printerr("Could not reach the place search. Is curl installed and the network up?\n");
     } else {
         JsonObject *o = json_node_get_object(json_parser_get_root(j));
-        JsonArray *r = o && json_object_has_member(o, "results") ? json_object_get_array_member(o, "results") : NULL;
-        if (!r || !json_array_get_length(r)) g_printerr("No place called \"%s\" found.\n", query);
+        JsonArray *r = json_object_has_member(o, "results") ? json_object_get_array_member(o, "results") : NULL;
+        if (!r || !json_array_get_length(r)) { status = UNKNOWN; g_printerr("No place called \"%s\" found.\n", query); }
         else {
             JsonObject *hit = json_array_get_object_element(r, 0);
             const char *name = json_object_get_string_member(hit, "name");
@@ -2687,19 +2707,52 @@ static int choose_place(const char *query) {
             char *path = conf_path();
             GError *e = NULL;
             g_key_file_load_from_file(k, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+            g_key_file_set_string(k, "place", "city", query);
+            g_key_file_set_string(k, "place", "searched", query);
             g_key_file_set_string(k, "place", "name", name);
             set_degrees(k, "latitude", json_object_get_double_member(hit, "latitude"));
             set_degrees(k, "longitude", json_object_get_double_member(hit, "longitude"));
             g_mkdir_with_parents(g_get_user_config_dir(), 0700);
+            status = UNSAVED;
             if (g_key_file_save_to_file(k, path, &e)) {
                 g_print("Showing %s, %s. Saved in %s\n", name, json_object_get_string_member_with_default(hit, "country", "?"), path);
-                status = 0;
+                status = SAVED;
             } else { g_printerr("%s\n", e->message); g_error_free(e); }
             g_key_file_free(k); g_free(path);
         }
     }
-    g_object_unref(j); g_clear_object(&p); g_free(url); g_free(q); g_free(out);
+    g_object_unref(j);
     return status;
+}
+static int choose_place(const char *query) { // --place
+    char *found = NULL;
+    GSubprocess *p = search(query);
+    if (p) g_subprocess_communicate_utf8(p, NULL, NULL, &found, NULL, NULL);
+    int status = save_place(query, found);
+    g_clear_object(&p); g_free(found);
+    return status;
+}
+static void city_found(GObject *src, GAsyncResult *res, gpointer query) {
+    char *found = NULL;
+    searching = FALSE;
+    g_subprocess_communicate_utf8_finish(G_SUBPROCESS(src), res, &found, NULL, NULL);
+    if (!g_strcmp0(query, wanted)) { // else the settings changed meanwhile
+        int status = save_place(query, found);
+        if (status == SAVED) { load_conf(); forecast++; fit(); fetch(); }
+        else if (status == UNKNOWN) { lost = TRUE; forecast++; g_clear_pointer(&wanted, g_free); }
+        gtk_widget_queue_draw(area);
+        if (desk_area) gtk_widget_queue_draw(desk_area);
+    }
+    g_free(found); g_free(query);
+}
+static void find_city(void) { // city= in the settings is new: look it up, again every minute while offline
+    if (!wanted || searching) return;
+    GSubprocess *p = search(wanted);
+    sought = time(NULL);
+    if (!p) return;
+    searching = TRUE;
+    g_subprocess_communicate_utf8_async(p, NULL, NULL, city_found, g_strdup(wanted));
+    g_object_unref(p);
 }
 
 // ---------- window ----------
@@ -2795,7 +2848,7 @@ static void activate(GtkApplication *app, gpointer d) {
     if (conf.set && g_file_get_contents(path, &json, NULL, NULL)) parse(json);
     g_free(path); g_free(json);
     fetched = 0;
-    if (win) { fit(); refreshed(); fetch(); return; } // started again: settings changed
+    if (win) { fit(); refreshed(); fetch(); find_city(); return; } // started again: settings changed
 
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_string(css, "window { background: transparent; box-shadow: none; }");
@@ -2833,6 +2886,7 @@ static void activate(GtkApplication *app, gpointer d) {
     if (desk) gtk_window_present(GTK_WINDOW(desk));
     gtk_window_present(GTK_WINDOW(win));
     fetch();
+    find_city();
 }
 
 // --preview FILE HOUR CODE: one frame of made-up weather (WMO code) as a PNG, for screenshots and testing
@@ -2859,7 +2913,7 @@ int main(int argc, char **argv) {
     build_digits();
     if ((argc == 5 || argc == 6) && !strcmp(argv[1], "--preview")) { conf.scene = scene_named(argc == 6 ? argv[5] : NULL); set_scene(); return preview(argv[2], g_ascii_strtod(argv[3], NULL), atoi(argv[4])); }
     if (argc == 3 && !strcmp(argv[1], "--place")) { if (choose_place(argv[2])) return 1; }
-    else if (argc > 1) { g_printerr("usage: pixel-weather [--place CITY] [--preview FILE HOUR WMO_CODE [coast|castle|valley|fuji|paris|san-francisco]]\n"); return 2; }
+    else if (argc > 1) { g_printerr("usage: pixel-weather [--place CITY] [--preview FILE HOUR WMO_CODE [coast|castle|rivendale|fuji|paris|san-francisco]]\n"); return 2; }
     g_setenv("GSK_RENDERER", "cairo", FALSE); // a small 2D picture: no need to keep a GPU context around
     // Wayland without layer-shell (GNOME) cannot pin windows to the desktop, but XWayland can
     if (g_getenv("WAYLAND_DISPLAY") && g_getenv("DISPLAY") && !g_getenv("GDK_BACKEND")) {

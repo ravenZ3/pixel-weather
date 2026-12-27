@@ -7,7 +7,7 @@ A pixel-art weather widget for the Linux desktop. The scene follows the real for
   <img src="assets/castle-day.webp" width="49%" alt="The same day at the castle">
 </p>
 
-- Six scenes: Paris, San Francisco, Mount Fuji, a valley of waterfalls, a Pacific Northwest coast and a castle on a lake.
+- Six scenes: Paris, San Francisco, Mount Fuji, Rivendale (halls above waterfalls), a Pacific Northwest coast and a castle on a lake.
 - Drag along the hour bars to see the rest of the day.
 - Drag the picture to move the widget. It remembers where you put it.
 - All the art is drawn in code. There are no image files in the program.
@@ -40,6 +40,8 @@ Pick your city once. This also starts the widget:
 pixel-weather --place "Seattle"
 ```
 
+Or write `city=Seattle` in the settings, see below.
+
 After that, run `pixel-weather`. To start it with your desktop:
 
 - **Hyprland** (`hyprland.conf`): `exec-once = pixel-weather`
@@ -53,8 +55,12 @@ If the command isn't found, use the full path, `~/.local/bin/pixel-weather`.
 Comments need a line of their own. The settings live in `~/.config/pixel-weather.conf`. Run `pixel-weather` again to apply a change.
 
 ```ini
+[place]
+# the widget looks it up and fills in the rest
+city=Seattle
+
 [widget]
-# paris, san-francisco, fuji, valley, coast or castle
+# paris, san-francisco, fuji, rivendale, coast or castle
 scene=coast
 # percent, 40 to 100
 size=65
@@ -98,9 +104,9 @@ Every scene in nine kinds of weather. The name is what goes after `scene=` in th
 
 ![The Mount Fuji scene in nine kinds of weather](assets/fuji.webp)
 
-**valley**
+**rivendale**
 
-![The valley scene in nine kinds of weather](assets/valley.webp)
+![The Rivendale scene in nine kinds of weather](assets/rivendale.webp)
 
 **coast**
 
