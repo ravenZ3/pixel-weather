@@ -3,15 +3,16 @@
 A pixel-art weather widget for the Linux desktop. The scene follows the real forecast: sunrise, noon, sunset, night, clouds, fog, rain, storms and snow.
 
 <p>
-  <img src="assets/coast-day.webp" width="49%" alt="A day on the coast, from a clear night through sunrise, rain and a thunderstorm to night again">
-  <img src="assets/castle-day.webp" width="49%" alt="The same day at the castle">
+  <img src="assets/cabin-day.webp" width="32%" alt="A day at the cabin, from a clear night through sunrise, rain and a thunderstorm to night again">
+  <img src="assets/coast-day.webp" width="32%" alt="The same day on the coast">
+  <img src="assets/castle-day.webp" width="32%" alt="The same day at the castle">
 </p>
 
-- Seven scenes: a Pacific Northwest coast, a castle on a lake, a valley of waterfalls, Mount Fuji, Paris, San Francisco and a blocky cabin by a pond.
+- Seven scenes: a blocky, Minecraft-like cabin by a pond, Paris, San Francisco, Mount Fuji, a valley of waterfalls, a Pacific Northwest coast and a castle on a lake.
 - Drag along the hour bars to see the rest of the day.
 - Drag the picture to move the widget. It remembers where you put it.
 - All the art is drawn in code. There are no image files in the program.
-- Light: about 1% of a 4-thread laptop CPU in clear weather (4.5% of one core) and about 45 MB of memory.
+- Light: about 1% of a 4-thread laptop CPU in clear weather (4.5% of one core), about 7% of one core in rain, and about 45 MB of memory.
 
 ## Install
 
@@ -54,7 +55,7 @@ Comments need a line of their own. The settings live in `~/.config/pixel-weather
 
 ```ini
 [widget]
-# coast, castle, valley, fuji, paris, san-francisco or cabin
+# cabin, paris, san-francisco, fuji, valley, coast or castle
 scene=coast
 # percent, 40 to 100
 size=65
@@ -84,14 +85,40 @@ Reports from other desktops are welcome.
 
 ## Screenshots
 
-![The coast scene in nine kinds of weather](assets/coast.png)
+Every scene in nine kinds of weather. The name is what goes after `scene=` in the settings.
 
-![The castle scene in nine kinds of weather](assets/castle.png)
+**cabin**
+
+![The cabin scene in nine kinds of weather](assets/cabin.webp)
+
+**paris**
+
+![The Paris scene in nine kinds of weather](assets/paris.webp)
+
+**san-francisco**
+
+![The San Francisco scene in nine kinds of weather](assets/san-francisco.webp)
+
+**fuji**
+
+![The Mount Fuji scene in nine kinds of weather](assets/fuji.webp)
+
+**valley**
+
+![The valley scene in nine kinds of weather](assets/valley.webp)
+
+**coast**
+
+![The coast scene in nine kinds of weather](assets/coast.webp)
+
+**castle**
+
+![The castle scene in nine kinds of weather](assets/castle.webp)
 
 The clips and pictures here are drawn by the widget itself, with made-up weather. To make your own:
 
 ```sh
-pixel-weather --preview out.png 18 0 castle   # file, hour, WMO weather code, scene
+pixel-weather --preview out.png 18 0 cabin   # file, hour, WMO weather code, scene
 ```
 
 ## Privacy
