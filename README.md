@@ -7,7 +7,7 @@ A pixel-art weather widget for the Linux desktop. The scene follows the real for
   <img src="assets/castle-day.webp" width="49%" alt="The same day at the castle">
 </p>
 
-- Six scenes: Paris, San Francisco, Mount Fuji, Rivendale (halls above waterfalls), a Pacific Northwest coast and a castle on a lake.
+- Seven scenes: Paris, San Francisco, Da Nang (the Golden Bridge in its stone hands), Mount Fuji, Rivendale (halls above waterfalls), a Pacific Northwest coast and a castle on a lake.
 - Drag along the hour bars to see the rest of the day.
 - Drag the picture to move the widget. It remembers where you put it.
 - All the art is drawn in code. There are no image files in the program.
@@ -60,7 +60,7 @@ Comments need a line of their own. The settings live in `~/.config/pixel-weather
 city=Seattle
 
 [widget]
-# paris, san-francisco, fuji, rivendale, coast or castle
+# paris, san-francisco, da-nang, fuji, rivendale, coast or castle
 scene=coast
 # percent, 40 to 100
 size=65
@@ -99,6 +99,10 @@ Every scene in nine kinds of weather. The name is what goes after `scene=` in th
 **san-francisco**
 
 ![The San Francisco scene in nine kinds of weather](assets/san-francisco.webp)
+
+**da-nang**
+
+![The Da Nang scene in nine kinds of weather](assets/da-nang.webp)
 
 **fuji**
 
