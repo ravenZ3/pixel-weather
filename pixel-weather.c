@@ -178,7 +178,7 @@ static guint32 dim(guint32 c) { // moonless blue
 }
 
 // ---------- drawing the castle ----------
-enum { AIR, STONE, ROOF, ROCK, GRASS, WINDOW, FAR, HILL, WOOD, LAKE, FRONT, SAND, CLIFF, MEADOW, LEAF, FALL, RED, BLOOM, CAP, IRON, ROAD, AZURE, BUTTER, WORN, PLANK };
+enum { AIR, STONE, ROOF, ROCK, GRASS, WINDOW, FAR, HILL, WOOD, LAKE, FRONT, SAND, CLIFF, MEADOW, LEAF, FALL, RED, BLOOM, CAP, IRON, ROAD, AZURE, BUTTER, WORN, PLANK, MOSS };
 #define SHORE 158 // where the rock meets the lake
 
 typedef struct { guint32 stone[3], roof[3], rock[3], grass[3], far[3], wood[3], lake[2], glint; double lit; } Paints; // dark, middle, light
@@ -1311,9 +1311,9 @@ static void stone_limb(const Joint *j, int n, int seed, double shade) {
         if (floor(at) >= 1 && fold * 8 < .55 && r < 9 && h > r * .12) t -= .32; // a crease at each knuckle
         if (fabs(noise(x / 5 + seed, y / 6.5) - .5) < .022) t -= .26; // cracks
         double moss = fbm(x / 5 + seed * 3, y / 5) + (y - y0) / (y1 - y0) * .1 - light * .08;
-        gboolean green = moss > (r > 9 ? .66 : .62) && h > .8;
+        gboolean green = (moss - (r > 9 ? .67 : .635)) / .05 > bayer(floor(x * 2), floor(y * 2)) && h > .8; // thins out at its edges
         if (h < 1.1 && (hx < .2 || hy < -.2)) { t = .03; green = FALSE; } // dark edge away from the light
-        put(x, y, green ? GRASS : WORN, green ? .2 + t * .55 : t);
+        put(x, y, green ? MOSS : WORN, green ? .1 + t * .75 : t);
     }
 }
 
@@ -1509,10 +1509,10 @@ static void paint_scene(int s) {
         road[k] = blend(grey(p->stone[k], .7), p->lake[0], k == 2 ? .3 : .42);
         azure[k] = times(blend(p->stone[k], 0xffffff, s == NIGHT ? 0 : .16), 0x9cc8f4); butter[k] = times(blend(p->stone[k], 0xffffff, s == NIGHT ? 0 : .08), 0xffe08c);
     }
-    guint32 worn[3], plank[3]; // old concrete, and sunburnt boards
-    for (int k = 0; k < 3; k++) { worn[k] = blend(grey(p->stone[k], .72), foam_color(s), s == NIGHT ? 0 : k * .12); plank[k] = blend(sand[k], reds[s][k], .3); }
+    guint32 worn[3], plank[3], moss[3]; // old concrete, sunburnt boards, and faded moss
+    for (int k = 0; k < 3; k++) { worn[k] = blend(grey(p->stone[k], .72), foam_color(s), s == NIGHT ? 0 : k * .12); plank[k] = blend(sand[k], reds[s][k], .3); moss[k] = blend(p->grass[k], worn[k], .5); }
     guint32 cap[3] = { blend(p->far[1], foam_color(s), .3), blend(p->far[2], foam_color(s), .62), blend(p->far[2], foam_color(s), .95) };
-    const guint32 *pairs[] = { [STONE] = p->stone, [ROOF] = p->roof, [ROCK] = p->rock, [GRASS] = p->grass, [FAR] = p->far, [HILL] = p->wood, [WOOD] = p->wood, [SAND] = sand, [CLIFF] = cliff, [MEADOW] = meadow, [LEAF] = leaves[s], [FALL] = fall, [RED] = reds[s], [BLOOM] = blooms[s], [CAP] = cap, [IRON] = conf.scene == DANANG ? golds[s] : irons[s], [ROAD] = road, [AZURE] = azure, [BUTTER] = butter, [WORN] = worn, [PLANK] = plank };
+    const guint32 *pairs[] = { [STONE] = p->stone, [ROOF] = p->roof, [ROCK] = p->rock, [GRASS] = p->grass, [FAR] = p->far, [HILL] = p->wood, [WOOD] = p->wood, [SAND] = sand, [CLIFF] = cliff, [MEADOW] = meadow, [LEAF] = leaves[s], [FALL] = fall, [RED] = reds[s], [BLOOM] = blooms[s], [CAP] = cap, [IRON] = conf.scene == DANANG ? golds[s] : irons[s], [ROAD] = road, [AZURE] = azure, [BUTTER] = butter, [WORN] = worn, [PLANK] = plank, [MOSS] = moss };
     int above[FW] = { 0 }; // the last row over each column that is not water
     for (int j = 0; j < FS; j++) for (int i = 0; i < FW; i++) {
         int m = mat[j][i];
