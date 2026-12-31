@@ -39,7 +39,8 @@ void draw_birds(Frame *f) {
     guint32 ink = f->art->palette.colors[f->light[0]].ink[0];
     for (int i = 0; i < (m->cover >= 1 ? 3 : 5); i++) {
         double beat = sin(f->clock * 5 + i * 2);
-        int bx = (fmod(f->clock * 1.5 + 95 + i * 13 + hash(i, 3) * 6, W + 40) - 20) * 2, by = (50 + hash(i, 4) * 12) * 2, span = 5 + i % 3;
+        int bx = (fmod(f->clock * 1.5 + 95 + i * 13 + hash(i, 3) * 6, W + 40) - 20) * 2, by = (50 + hash(i, 4) * 12) * 2,
+            span = 5 + i % 3;
         for (int x = -span; x <= span; x++) {
             double u = abs(x) / (double)span;
             int y = by - (int)round(beat * 4 * u - 2.5 * u * u + (beat > 0 ? 1.5 * sin(u * G_PI) : 0));

@@ -57,7 +57,8 @@ static void left(GtkEventControllerMotion *c, gpointer widget) {
 
 // ---------- dragging: the hours, wherever the pointer or finger goes, or the whole card ----------
 
-static void to_desktop(const Widget *w, double *x, double *y) { // the pointer; on X11 the window moves with it, so ask for it on the screen
+// the pointer; on X11 the window moves with it, so ask for it on the screen
+static void to_desktop(const Widget *w, double *x, double *y) {
     if (w->layered) return;
     int on_x, on_y;
     double scale = gdk_surface_get_scale(gtk_native_get_surface(GTK_NATIVE(w->win)));

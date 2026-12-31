@@ -32,7 +32,8 @@ static inline guint32 blend(guint32 a, guint32 b, double t) { // red and blue to
     return rb | (((a & 0xff00) * (256 - k) + (b & 0xff00) * k) >> 8 & 0xff00);
 }
 static inline guint32 dim(guint32 c) { // moonless blue
-    return (guint32)((c >> 16 & 255) * .27 + 4) << 16 | (guint32)((c >> 8 & 255) * .36 + 7) << 8 | (guint32)((c & 255) * .52 + 16);
+    guint32 r = (c >> 16 & 255) * .27 + 4, g = (c >> 8 & 255) * .36 + 7, b = (c & 255) * .52 + 16;
+    return r << 16 | g << 8 | b;
 }
 guint32 times(guint32 a, guint32 b);  // multiplied, as if painted over
 guint32 grey(guint32 c, double k);    // k: how much of the color goes

@@ -98,7 +98,8 @@ static void draw_bars(Ink ink, const Forecast *f, double hour) {
     for (int i = 0; i < 24; i++) { lo = MIN(lo, f->hours[i].temp); hi = MAX(hi, f->hours[i].temp); }
     for (int i = 0; i < 24; i++) {
         double tall = f->known ? 5 + 18 * (f->hours[i].temp - lo) / MAX(hi - lo, 4) : 5;
-        int x0 = round((CHART_X + i * CHART_STEP) * 2), h = round(2 * tall * smooth((fabs(i - hour) - .55) / 1.3)), top = CHART_Y * 2 - h;
+        int x0 = round((CHART_X + i * CHART_STEP) * 2), h = round(2 * tall * smooth((fabs(i - hour) - .55) / 1.3)),
+            top = CHART_Y * 2 - h;
         Mood m = mood_at(f, i);
         gboolean wet = m.rain || m.snow; // drawn dotted
         for (int y = top; y < CHART_Y * 2; y++) for (int x = x0; x < x0 + 10; x++) {

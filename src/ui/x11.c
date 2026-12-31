@@ -67,7 +67,8 @@ void x11_put(GtkWidget *win, int x, int y) {
 void x11_make_utility(GtkWidget *win) {
     Shown s;
     if (!find(win, &s)) return;
-    Atom kind = XInternAtom(s.display, "_NET_WM_WINDOW_TYPE", False), utility = XInternAtom(s.display, "_NET_WM_WINDOW_TYPE_UTILITY", False);
+    Atom kind = XInternAtom(s.display, "_NET_WM_WINDOW_TYPE", False);
+    Atom utility = XInternAtom(s.display, "_NET_WM_WINDOW_TYPE_UTILITY", False);
     XChangeProperty(s.display, s.window, kind, XA_ATOM, 32, PropModeReplace, (guchar *)&utility, 1);
 }
 

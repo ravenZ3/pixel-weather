@@ -20,7 +20,8 @@ void fetcher_restart(Fetcher *f) {
     char *path = cache_path(), *json = NULL;
     f->forecast->known = FALSE;
     f->fetched = 0;
-    if (f->place->known && g_file_get_contents(path, &json, NULL, NULL)) forecast_read(f->forecast, json, f->place->lat, f->place->lon);
+    if (f->place->known && g_file_get_contents(path, &json, NULL, NULL))
+        forecast_read(f->forecast, json, f->place->lat, f->place->lon);
     g_free(path);
     g_free(json);
 }

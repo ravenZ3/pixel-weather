@@ -88,6 +88,14 @@ Dragging the widget saves `x` and `y` here, and they win over `corner`. Delete b
 
 Reports from other desktops are welcome.
 
+## Adding a scene
+
+Every scene is one file in `src/scenes`. It draws what stands still and fills in a short form: where the water starts, the path of the sun, what moves. Weather, light, reflections, clouds and rain come for free. `src/scenes/scene.h` explains the form, and `src/scenes/fuji.c` is a short one to copy.
+
+1. Write `src/scenes/your-scene.c`.
+2. Add its name to the list in `src/scenes/scenes.c`.
+3. Run `make check`, then look at it with `./pixel-weather --preview out.png 18 1 your-scene`. The numbers are the hour and a [WMO weather code](https://open-meteo.com/en/docs).
+
 ## Screenshots
 
 Every scene in nine kinds of weather. The name is what goes after `scene=` in the settings.

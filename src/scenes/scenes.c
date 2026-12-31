@@ -2,7 +2,8 @@
 #include <string.h>
 
 extern const Scene coast, castle, rivendale, fuji, paris, san_francisco, da_nang;
-static const Scene *const scenes[] = { &coast, &castle, &rivendale, &fuji, &paris, &san_francisco, &da_nang }; // the first is the default
+// the first is the default
+static const Scene *const scenes[] = { &coast, &castle, &rivendale, &fuji, &paris, &san_francisco, &da_nang };
 
 const Scene *scene_at(guint i) { return i < G_N_ELEMENTS(scenes) ? scenes[i] : NULL; }
 

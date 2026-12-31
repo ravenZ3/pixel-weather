@@ -32,8 +32,14 @@ static inline int mat_at(const Picture *pic, double x, double y) {
     int i = floor(x * 2), j = floor(y * 2);
     return i >= 0 && i < COLS && j >= 0 && j < PIC_ROWS ? pic->material[j][i] : AIR;
 }
-static inline void box(Picture *pic, double x0, double x1, double y0, double y1, int m, double t) { EACH(x0, x1, y0, y1) put(pic, x, y, m, t); }
+static inline void box(Picture *pic, double x0, double x1, double y0, double y1, int m, double t) {
+    EACH(x0, x1, y0, y1) put(pic, x, y, m, t);
+}
 
 // These two take art pixels.
-static inline gboolean open_sky(const Picture *pic, int x, int y) { return y >= 0 && y < SKY_H * 2 && x >= 0 && x < COLS && pic->material[y][x] == AIR; }
-static inline gboolean water(const Picture *pic, int x, int y) { return y >= 0 && y < PIC_ROWS && x >= 0 && x < COLS && pic->material[y][x] == LAKE; }
+static inline gboolean open_sky(const Picture *pic, int x, int y) {
+    return y >= 0 && y < SKY_H * 2 && x >= 0 && x < COLS && pic->material[y][x] == AIR;
+}
+static inline gboolean water(const Picture *pic, int x, int y) {
+    return y >= 0 && y < PIC_ROWS && x >= 0 && x < COLS && pic->material[y][x] == LAKE;
+}

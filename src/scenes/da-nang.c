@@ -208,10 +208,17 @@ static void draw_lanterns(Frame *f) { // on the far railing
 }
 
 static const Ramp gilded[LIGHTS] = { // gilded steel; floodlit at night
-    [DAWN] = { 0x8a4438, 0xe09a48, 0xffe09a }, [MORNING] = { 0x7a5226, 0xdca03c, 0xffe48e }, [NOON] = { 0x855018, 0xe8a828, 0xffec90 },
-    [GOLDEN] = { 0x74451c, 0xe2982c, 0xffe07c }, [DUSK] = { 0x74301e, 0xe08a28, 0xffd860 }, [NIGHT] = { 0x8a4a10, 0xf0a42c, 0xfff09c },
-    [STORM] = { 0x4a3818, 0xa87c2c, 0xe4c060 }, [RAIN] = { 0x5e481e, 0xb88c38, 0xecca74 }, [GRAY] = { 0x6e5020, 0xcc9836, 0xf6d880 },
-    [FOG] = { 0x9c8c62, 0xc4ac70, 0xdccc98 }, [SNOW] = { 0x6a5430, 0xc89c48, 0xf8e0a0 },
+    [DAWN] = { 0x8a4438, 0xe09a48, 0xffe09a },
+    [MORNING] = { 0x7a5226, 0xdca03c, 0xffe48e },
+    [NOON] = { 0x855018, 0xe8a828, 0xffec90 },
+    [GOLDEN] = { 0x74451c, 0xe2982c, 0xffe07c },
+    [DUSK] = { 0x74301e, 0xe08a28, 0xffd860 },
+    [NIGHT] = { 0x8a4a10, 0xf0a42c, 0xfff09c },
+    [STORM] = { 0x4a3818, 0xa87c2c, 0xe4c060 },
+    [RAIN] = { 0x5e481e, 0xb88c38, 0xecca74 },
+    [GRAY] = { 0x6e5020, 0xcc9836, 0xf6d880 },
+    [FOG] = { 0x9c8c62, 0xc4ac70, 0xdccc98 },
+    [SNOW] = { 0x6a5430, 0xc89c48, 0xf8e0a0 },
 };
 
 static void tint(Palette *pal) {
@@ -245,7 +252,8 @@ static void lamps(float *light) {
     for (double x = 30; x < W; x += 12) light[MIN((int)(LINE(far_rail, x) * 2), PIC_ROWS - 1) * COLS + (int)(x * 2)] = 16;
 }
 
-static Point sun(double k) { return (Point){ 128 + 6 * k - 22 * sin(k * G_PI), 88 - 49 * sin(k * G_PI) }; } // out of the sea and back into it
+// out of the sea and back into it
+static Point sun(double k) { return (Point){ 128 + 6 * k - 22 * sin(k * G_PI), 88 - 49 * sin(k * G_PI) }; }
 static Point moon(double k) { return (Point){ 60 + k * 58, 58 - 8 * sin(k * G_PI) }; }
 
 const Scene da_nang = { // the Golden Bridge, held up by two stone hands

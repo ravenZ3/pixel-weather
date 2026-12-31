@@ -4,7 +4,8 @@
 
 #define CORNER 26 // radius, in art pixels
 
-static double corner_cover(int x, int y) { return CLAMP(CORNER + .5 - hypot(CORNER - x - .5, CORNER - y - .5), 0, 1); } // how much of a pixel is inside the card
+// how much of a pixel is inside the card
+static double corner_cover(int x, int y) { return CLAMP(CORNER + .5 - hypot(CORNER - x - .5, CORNER - y - .5), 0, 1); }
 
 static void draw_shadow(Sheet *s) {
     for (int y = 0; y < s->height; y++) for (int x = 0; x < s->width; x++) {
@@ -66,7 +67,8 @@ void shrunk_resize(Shrunk *to, const Sheet *from, double z) {
 void shrunk_draw(Shrunk *to, const Sheet *from, int row0, int row1) {
     double z = to->zoom;
     if (z >= 1) {
-        memcpy(to->pixels + row0 * to->width, from->pixels + row0 * from->width, (row1 - row0) * from->width * sizeof *to->pixels);
+        memcpy(to->pixels + row0 * to->width, from->pixels + row0 * from->width,
+            (row1 - row0) * from->width * sizeof *to->pixels);
         return;
     }
     static guint16 sum[(SHEET_COLS + TAPS) * 4];
@@ -83,7 +85,8 @@ void shrunk_draw(Shrunk *to, const Sheet *from, int row0, int row1) {
         guint8 *restrict out = (guint8 *)(to->pixels + y * to->width);
         for (int x = 0; x < to->width; x++) {
             const guint16 *s = sum + to->start[x] * 4, *k = to->part[x];
-            for (int b = 0; b < 4; b++) out[x * 4 + b] = (s[b] * k[0] + s[4 + b] * k[1] + s[8 + b] * k[2] + s[12 + b] * k[3] + 32768u) >> 16;
+            for (int b = 0; b < 4; b++)
+                out[x * 4 + b] = (s[b] * k[0] + s[4 + b] * k[1] + s[8 + b] * k[2] + s[12 + b] * k[3] + 32768u) >> 16;
         }
     }
 }

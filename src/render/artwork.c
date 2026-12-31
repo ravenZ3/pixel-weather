@@ -3,7 +3,8 @@
 
 // ---------- colors ----------
 
-// The dark, middle and light color of every material under one kind of light. Most come straight from the palette, some are mixed.
+// The dark, middle and light color of every material under one kind of light. Most come straight from the palette,
+// some are mixed.
 static void mix_ramps(const Palette *pal, Light light, Ramp ramps[MATERIALS]) {
     const Paints *p = &pal->paints[light];
     const guint32 *leaves = pal->leaves[light], foam = foam_color(light);
@@ -155,7 +156,8 @@ static void blur(float *a, float *spare, int r) { // three box blurs come close 
 
 static void light_halo(Artwork *a, int light) { // a Light, or LIGHTS for bad weather at night
     static const double strength[LIGHTS + 1] = {
-        [DAWN] = .35, [GOLDEN] = .3, [DUSK] = .7, [NIGHT] = 1, [STORM] = .8, [RAIN] = .6, [GRAY] = .3, [FOG] = .9, [SNOW] = .7, [LIGHTS] = 1
+        [DAWN] = .35, [GOLDEN] = .3, [DUSK] = .7, [NIGHT] = 1, [STORM] = .8, [RAIN] = .6, [GRAY] = .3, [FOG] = .9, [SNOW] = .7,
+        [LIGHTS] = 1
     };
     static float close[PIC_ROWS * COLS], wide[PIC_ROWS * COLS], spare[PIC_ROWS * COLS];
     const Picture *pic = &a->picture;

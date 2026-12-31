@@ -52,7 +52,8 @@ static void subtitle(const Model *m, int hour, char *out, size_t n) { // the wea
     char at[32];
     gboolean clear = mood_at(f, hour).cover < 1;
     if (!s->place.known)
-        g_strlcpy(out, s->wanted ? "Looking it up" : m->city_unknown ? "Check city= in the settings" : "pixel-weather --place CITY", n);
+        g_strlcpy(out, s->wanted ? "Looking it up" : m->city_unknown ? "Check city= in the settings"
+            : "pixel-weather --place CITY", n);
     else if (!f->known) g_strlcpy(out, "Waiting for forecast", n);
     else if (clear && fabs(hour - f->sunset) < .6) {
         clock_text(at, sizeof at, f->sunset, TRUE, s->clock24);

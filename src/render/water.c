@@ -12,7 +12,8 @@ void water_draw(Frame *f) {
         int x0 = art->water_from[y], x1 = art->water_to[y];
         if (x0 >= x1) continue;
         f->touched[y] = TRUE;
-        float depth = y / 2.0f - f->scene->shore, sway = 2 * MAX(3 + depth * .24 + m->storm * 4, 1), narrow = 1 / (7 + depth * .7);
+        float depth = y / 2.0f - f->scene->shore, sway = 2 * MAX(3 + depth * .24 + m->storm * 4, 1),
+            narrow = 1 / (7 + depth * .7);
         int g0 = COLS, g1 = 0; // where sun or moon can glitter
         if (shiny && depth >= 0) for (int i = 0; i < 2; i++) if (f->light[i] < STORM) {
             double mid = 2 * light_x(f, i), reach = 5.2 / narrow;

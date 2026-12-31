@@ -23,7 +23,8 @@ int preview_write(const char *file, double hour, int code, const char *scene) {
     sheet_draw(&sheet, m.renderer, &view, TRUE);
 
     cairo_surface_t *out = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, (W + EDGE) * SCALE, (H + EDGE) * SCALE);
-    cairo_surface_t *art = cairo_image_surface_create_for_data((guchar *)sheet.pixels, CAIRO_FORMAT_ARGB32, sheet.width, sheet.height, sheet.width * 4);
+    cairo_surface_t *art = cairo_image_surface_create_for_data((guchar *)sheet.pixels, CAIRO_FORMAT_ARGB32, sheet.width,
+        sheet.height, sheet.width * 4);
     cairo_t *cr = cairo_create(out);
     cairo_scale(cr, SCALE / 2.0, SCALE / 2.0);
     cairo_set_source_surface(cr, art, 0, 0);

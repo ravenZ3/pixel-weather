@@ -111,7 +111,8 @@ static gboolean landed(gpointer widget) {
     gtk_widget_queue_draw(w->desk_area);
     return G_SOURCE_REMOVE;
 }
-void place_lift(Widget *w, gboolean up) { // the new place shows the card just before the old one lets go of it, so it never blinks
+// the new place shows the card just before the old one lets go of it, so it never blinks
+void place_lift(Widget *w, gboolean up) {
     if (!w->layered || w->aloft == up) return;
     if (w->handover) g_source_remove(w->handover);
     w->on_window = w->on_desk = TRUE;

@@ -18,7 +18,9 @@ static inline double noise(double x, double y) { // hash, smoothly joined up
     double fx = smooth(x - ix), fy = smooth(y - iy);
     return mix(mix(hash(ix, iy), hash(ix + 1, iy), fx), mix(hash(ix, iy + 1), hash(ix + 1, iy + 1), fx), fy);
 }
-static inline double fbm(double x, double y) { return noise(x, y) * .55 + noise(x * 2.1, y * 2.1) * .3 + noise(x * 4.3, y * 4.3) * .15; }
+static inline double fbm(double x, double y) {
+    return noise(x, y) * .55 + noise(x * 2.1, y * 2.1) * .3 + noise(x * 4.3, y * 4.3) * .15;
+}
 
 static inline double bayer(int x, int y) { // the dither threshold of an art pixel, 0..1
     static const int m[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };

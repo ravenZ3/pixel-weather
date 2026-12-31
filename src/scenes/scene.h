@@ -1,5 +1,5 @@
 // What a scene is. The rest of the program only knows scenes through this form, so a new one is
-// a file that fills it in, plus a line in scenes.c.
+// a file that fills it in, plus its name in scenes.c.
 #pragma once
 #include "art/palette.h"
 #include "art/picture.h"

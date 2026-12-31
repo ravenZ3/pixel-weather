@@ -53,7 +53,8 @@ static void close_lid(Sky *s, double drift) {
 static void spread_mist(Sky *s, double fog_row, double clock) { // fog banks over the whole picture
     for (guint y = 0; y < G_N_ELEMENTS(s->mist); y++) for (guint x = 0; x < G_N_ELEMENTS(s->mist[0]); x++) {
         double uy = y * CELL / 2.0, low = exp(-pow((uy - fog_row) / 34, 2)), high = .3 + .2 * smooth((uy - 40) / 60);
-        double bank = fbm(x * CELL / 110.0 + clock * .045, uy / 15 + 3) * .65 + noise(x * CELL / 46.0 - clock * .03, uy / 7 + 40) * .35;
+        double bank = fbm(x * CELL / 110.0 + clock * .045, uy / 15 + 3) * .65
+            + noise(x * CELL / 46.0 - clock * .03, uy / 7 + 40) * .35;
         s->mist[y][x] = CLAMP((bank - .3) * 2.1, 0, 1) * MAX(low, high) + low * .22;
     }
 }
@@ -118,7 +119,8 @@ static guint32 lid_pixel(const Sky *s, const Frame *f, Light light, int x, int y
     const guint32 *sky = f->art->palette.colors[light].sky;
     int n = MIN(14, (int)(14 * CLAMP(grid_at(s->lid, x, y), 0, .999) + grain));
     guint32 p = n & 1 ? blend(sky[n / 2], sky[MIN(7, n / 2 + 1)], .5) : sky[n / 2];
-    if (light == FOG && hypot(x / 2.0 - f->sun.x, y / 2.0 - f->sun.y) < 13 && f->mood.night < .5) p = blend(p, 0xfff6e0, .55); // a pale disc
+    // a pale disc
+    if (light == FOG && hypot(x / 2.0 - f->sun.x, y / 2.0 - f->sun.y) < 13 && f->mood.night < .5) p = blend(p, 0xfff6e0, .55);
     return p;
 }
 static guint32 moon_pixel(const Colors *c, double dx, double dy, double grain) { // seas, craters, a shaded rim

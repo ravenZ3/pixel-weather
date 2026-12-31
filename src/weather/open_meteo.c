@@ -18,7 +18,8 @@ static JsonObject *root(JsonParser *p, const char *json) { // NULL if it is no o
 
 char *forecast_url(double lat, double lon) {
     return g_strdup_printf("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
-        "&hourly=temperature_2m,weather_code&daily=sunrise,sunset&timezone=auto&forecast_days=1", number(lat).text, number(lon).text);
+        "&hourly=temperature_2m,weather_code&daily=sunrise,sunset&timezone=auto&forecast_days=1",
+        number(lat).text, number(lon).text);
 }
 
 char *forecast_tag(const char *json, double lat, double lon) {

@@ -25,7 +25,8 @@ static void read_place(Settings *s, GKeyFile *k) {
     s->place.name = g_key_file_get_string(k, "place", "name", NULL);
     s->place.lat = g_key_file_get_double(k, "place", "latitude", NULL);
     s->place.lon = g_key_file_get_double(k, "place", "longitude", NULL);
-    s->place.known = s->place.name && g_key_file_has_key(k, "place", "latitude", NULL) && g_key_file_has_key(k, "place", "longitude", NULL);
+    s->place.known = s->place.name && g_key_file_has_key(k, "place", "latitude", NULL)
+        && g_key_file_has_key(k, "place", "longitude", NULL);
     char *city = typed_city(k), *searched = g_key_file_get_string(k, "place", "searched", NULL);
     if (city && g_strcmp0(city, searched)) { // a new one
         s->wanted = g_steal_pointer(&city);

@@ -64,7 +64,8 @@ static void cut_strips(Drawn *d, double top, double pixel, int n) { // only wher
     d->count = 1;
     for (int y = STRIP_ROWS; n && y < d->shrunk.height - STRIP_ROWS; y++) {
         double at = (top + y * pixel) / n;
-        if (d->count < STRIPS && y - d->first_row[d->count - 1] >= STRIP_ROWS && fabs(at - round(at)) < .001) d->first_row[d->count++] = y;
+        if (d->count < STRIPS && y - d->first_row[d->count - 1] >= STRIP_ROWS && fabs(at - round(at)) < .001)
+            d->first_row[d->count++] = y;
     }
     d->first_row[d->count] = d->shrunk.height;
 }
