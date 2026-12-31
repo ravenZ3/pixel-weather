@@ -14,6 +14,12 @@ build/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Wall -Wextra -Wshadow -Isrc -MMD -MP $(PKG_CFLAGS) -c -o $@ $<
 
+build/test: tests/test.c $(filter-out build/main.o,$(OBJECTS))
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Wall -Wextra -Isrc $(PKG_CFLAGS) $(LDFLAGS) -o $@ $^ $$(pkg-config --libs $(PKGS)) -lm
+
+check: build/test
+	build/test --quiet
+
 install: pixel-weather
 	install -Dm755 pixel-weather $(DESTDIR)$(PREFIX)/bin/pixel-weather
 
@@ -25,4 +31,4 @@ clean:
 
 -include $(OBJECTS:.o=.d)
 
-.PHONY: install uninstall clean
+.PHONY: check install uninstall clean
